@@ -17,11 +17,27 @@ namespace FICCT.Building.EditorTools
             // PB tiene lobby ABIERTO: sin pared entre bancas y pasillo, sin pared a la biblioteca
             // del frente, sin pared derecha de la oficina pequeña.
 
-            // Muro del bloque de oficinas oeste (solo las 2 paredes transversales, sin la del lobby)
+                        // ---- Muros transversales de oficinas ----
             CreateTransversal(root.transform, 8f, 10f, BuildingLayout.Width, y0, wallH, t, "T_Oficinas_Division", matWall, layer);
             CreateTransversal(root.transform, 16f, 10f, BuildingLayout.Width, y0, wallH, t, "T_Oeste_Core", matWall, layer);
             CreateTransversal(root.transform, 24f, 10f, BuildingLayout.Width, y0, wallH, t, "T_Core_OfiPequena", matWall, layer);
 
+            // ---- Frentes de oficinas (Z=10) con puertas ----
+            // Oficinas oeste (X 0-16): 2 puertas
+            CreateWall(root.transform, new Vector3(0, 0, 10), new Vector3(16, 0, 10),
+                y0, wallH, t,
+                new List<Opening> {
+                    new Opening { position = 4f,  width = 1.2f, height = 2.2f, thresholdHeight = 0f },
+                    new Opening { position = 12f, width = 1.2f, height = 2.2f, thresholdHeight = 0f }
+                },
+                "Wall_Lobby_OficinasNorte", matWall, null, layer, false);
+            // Oficina pequeña (X 24-32): 1 puerta
+            CreateWall(root.transform, new Vector3(24, 0, 10), new Vector3(32, 0, 10),
+                y0, wallH, t,
+                new List<Opening> {
+                    new Opening { position = 4f, width = 1.2f, height = 2.2f, thresholdHeight = 0f }
+                },
+                "Wall_Lobby_OfiPequena", matWall, null, layer, false);
             // Fondo de las oficinas oeste (Z=10) — solo donde NO es lobby abierto:
             // el segmento X 0-16 queda abierto (antes era Wall_Lobby_OficinasNorte).
             // El segmento X 24-32 queda abierto (antes era Wall_Lobby_OfiPequena).
