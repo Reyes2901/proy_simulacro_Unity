@@ -111,59 +111,73 @@ namespace FICCT.Building.EditorTools
         {
             var holes = new List<Rect>();
             if (floor == 0) return holes;
-            holes.Add(new Rect(17f, 15.5f, 5.5f, 2f));
+            // Hueco único: caja de escaleras completa X 16-24, Z 11.75-20.
+            // Sin losa encima = sin techo bajo en ningún tramo.
+            holes.Add(new Rect(16f, 11.75f, 8f, 8.25f));
             return holes;
         }
 
         static void BuildMainStair(Transform parent, int floor, Material matRamp, Material matRailing, int layer)
+{
+    if (floor >= 4) return;
+    float y0    = GameConstants.FloorY(floor);
+    float yHalf = y0 + 1.8f;
+    float y1    = y0 + 3.6f;
+
+    var mainRoot = new GameObject($"Stair_Main_{floor}_to_{floor + 1}");
+    mainRoot.transform.SetParent(parent, false);
+
+    // ---- Tramo A (oeste, asciende hacia NORTE): X 17-19, Z 11.75 → 15.5, y 0 → 1.8 ----
+    Vector3 aBottom = new Vector3(18f, y0,    11.75f);
+    Vector3 aTop    = new Vector3(18f, yHalf, 15.5f);
+    CreateRamp(mainRoot.transform, aBottom, aTop, 2f, matRamp, layer, "Tramo_A");
+
+    // ---- Tramo B (este, asciende hacia SUR): X 21-23, Z 15.5 → 11.75, y 1.8 → 3.6 ----
+    Vector3 bBottom = new Vector3(22f, yHalf, 15.5f);
+    Vector3 bTop    = new Vector3(22f, y1,    11.75f);
+    CreateRamp(mainRoot.transform, bBottom, bTop, 2f, matRamp, layer, "Tramo_B");
+
+    // ---- Descanso (norte, une los dos tramos): X 17-23, Z 15.5-20, y=1.8 ----
+    CreateBox(mainRoot.transform, "Landing",
+        new Vector3(20f, yHalf - 0.1f, 17.75f),
+        new Vector3(6f, 0.2f, 4.5f), matRamp, layer);
+
+    // ---- Divisor central (rellena el hueco entre tramos): X 19-21, Z 11.75-15.5, y 0-3.6 ----
+    // Sin esto, el jugador podría caer en el hueco entre los tramos.
+    CreateBox(mainRoot.transform, "Divider_Central",
+        new Vector3(20f, y0 + 1.8f, 13.625f),
+        new Vector3(2f, 3.6f, 3.75f), matRailing, layer);
+
+    // ---- Barandas (solo bordes exteriores) ----
+    Vector3 up = Vector3.up * 1f;
+    CreateRamp(mainRoot.transform,
+        aBottom + new Vector3(-1f, 0, 0) + up, aTop + new Vector3(-1f, 0, 0) + up,
+        0.05f, matRailing, layer, "Baranda_A_W");
+    CreateRamp(mainRoot.transform,
+        bBottom + new Vector3(1f, 0, 0) + up, bTop + new Vector3(1f, 0, 0) + up,
+        0.05f, matRailing, layer, "Baranda_B_E");
+    CreateBox(mainRoot.transform, "Baranda_Landing_N",
+        new Vector3(20f, yHalf + 0.5f, 19.95f),
+        new Vector3(6f, 1f, 0.05f), matRailing, layer);
+
+    if (floor == 0)
+    {
+        var marker = new GameObject("StairCore_Main");
+        marker.transform.SetParent(parent, false);
+        var sc = marker.AddComponent<StairCore>();
+        sc.isEmergency = false;
+        var bottoms = new Vector3[4];
+        var tops = new Vector3[4];
+        for (int f = 0; f < 4; f++)
         {
-            if (floor >= 4) return;
-            float y0 = GameConstants.FloorY(floor);
-            float yHalf = y0 + MS_RUN_Y;
-            float y1 = y0 + 2f * MS_RUN_Y;
-
-            var mainRoot = new GameObject($"Stair_Main_{floor}_to_{floor + 1}");
-            mainRoot.transform.SetParent(parent, false);
-
-            Vector3 aBottom = new Vector3(MS_A_X0, y0,    MS_A_Zc);
-            Vector3 aTop    = new Vector3(MS_A_X1, yHalf, MS_A_Zc);
-            Vector3 bBottom = new Vector3(MS_B_X1, yHalf, MS_B_Zc);
-            Vector3 bTop    = new Vector3(MS_B_X0, y1,    MS_B_Zc);
-
-            CreateRamp(mainRoot.transform, aBottom, aTop, MS_A_W, matRamp, layer, "Tramo_A");
-            CreateRamp(mainRoot.transform, bBottom, bTop, MS_B_W, matRamp, layer, "Tramo_B");
-
-            CreateBox(mainRoot.transform, "Landing",
-                new Vector3((MS_L_X0 + MS_L_X1) * 0.5f, yHalf, (MS_L_Z0 + MS_L_Z1) * 0.5f),
-                new Vector3(MS_L_X1 - MS_L_X0, 0.2f, MS_L_Z1 - MS_L_Z0),
-                matRamp, layer);
-
-            Vector3 up = Vector3.up * 1f;
-            CreateRamp(mainRoot.transform, aBottom + new Vector3(0, 0, -MS_A_W * 0.5f) + up,
-                aTop + new Vector3(0, 0, -MS_A_W * 0.5f) + up, 0.05f, matRailing, layer, "Baranda_A_Sur");
-            CreateRamp(mainRoot.transform, bBottom + new Vector3(0, 0, +MS_B_W * 0.5f) + up,
-                bTop + new Vector3(0, 0, +MS_B_W * 0.5f) + up, 0.05f, matRailing, layer, "Baranda_B_Norte");
-            CreateBox(mainRoot.transform, "Baranda_Landing_Oeste",
-                new Vector3(MS_L_X0, yHalf + 0.5f, (MS_B_Zc + MS_A_Zc) * 0.5f),
-                new Vector3(0.05f, 1f, MS_B_Zc - MS_A_Zc), matRailing, layer);
-
-            if (floor == 0)
-            {
-                var marker = new GameObject("StairCore_Main");
-                marker.transform.SetParent(parent, false);
-                var sc = marker.AddComponent<StairCore>();
-                sc.isEmergency = false;
-                var bottoms = new Vector3[4];
-                var tops = new Vector3[4];
-                for (int f = 0; f < 4; f++)
-                {
-                    float fy = GameConstants.FloorY(f);
-                    bottoms[f] = new Vector3(MS_A_X0, fy, MS_A_Zc);
-                    tops[f]    = new Vector3(MS_B_X0, fy + 2f * MS_RUN_Y, MS_B_Zc);
-                }
-                sc.bottom = bottoms; sc.top = tops;
-            }
+            float fy = GameConstants.FloorY(f);
+            bottoms[f] = new Vector3(18f, fy,        11.75f);
+            tops[f]    = new Vector3(22f, fy + 3.6f, 11.75f);
         }
+        sc.bottom = bottoms;
+        sc.top = tops;
+    }
+}
 
         static void BuildElevator(Transform parent, int floor, Material matElevator, Material matElevatorDoor, int layer)
         {
