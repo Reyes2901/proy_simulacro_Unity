@@ -82,9 +82,9 @@ namespace FICCT.Building.EditorTools
         }
 
         static void BuildFloor(Transform parent, int floor,
-                               Material matSlab, Material matWall, Material matGlass,
-                               Material matDoor, Material matRailing,
-                               Material matElevator, Material matElevatorDoor, int layer)
+                       Material matSlab, Material matWall, Material matGlass,
+                       Material matDoor, Material matRailing,
+                       Material matElevator, Material matElevatorDoor, int layer)
         {
             var floorRoot = new GameObject($"Floor_{floor}");
             floorRoot.transform.SetParent(parent, false);
@@ -102,8 +102,9 @@ namespace FICCT.Building.EditorTools
             if (floor == 0) BuildGroundFloorRooms(floorRoot.transform, matWall, matDoor, layer);
             else            BuildFloorRooms     (floorRoot.transform, floor, matWall, matDoor, matRailing, layer);
 
-            BuildMainStair        (floorRoot.transform, floor, matSlab, matRailing, layer);
-            BuildElevator         (floorRoot.transform, floor, matElevator, matElevatorDoor, layer);
+            BuildMainStair(floorRoot.transform, floor, matSlab, matRailing, layer);
+            BuildElevator (floorRoot.transform, floor, matElevator, matElevatorDoor, layer);
+            BuildProps    (floorRoot.transform, floor, layer);
         }
 
         internal static List<Rect> GetSlabHolesForFloor(int floor)

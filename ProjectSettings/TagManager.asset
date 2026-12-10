@@ -6,6 +6,7 @@ TagManager:
   tags:
   - AssemblyPoint
   - Exit
+  - NormalLight
   layers:
   - Default
   - TransparentFX
