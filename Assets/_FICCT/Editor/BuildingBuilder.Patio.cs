@@ -7,47 +7,63 @@ namespace FICCT.Building.EditorTools
     public static partial class BuildingBuilder
     {
         static void BuildPatio(Transform envParent, int layer)
-        {
-            var patioRoot = new GameObject("FICCT_Patio");
-            patioRoot.transform.SetParent(envParent, false);
+{
+    var patioRoot = new GameObject("FICCT_Patio");
+    patioRoot.transform.SetParent(envParent, false);
 
-            var matGrass    = GetOrCreateMaterial("FICCT_Cesped",   new Color(0.30f, 0.55f, 0.25f), 0.05f, false);
-            var matConcrete = GetOrCreateMaterial("FICCT_Concreto", new Color(0.72f, 0.72f, 0.70f), 0.10f, false);
+    var matGrass    = GetOrCreateMaterial("FICCT_Cesped",   new Color(0.30f, 0.55f, 0.25f), 0.05f, false);
+    var matConcrete = GetOrCreateMaterial("FICCT_Concreto", new Color(0.72f, 0.72f, 0.70f), 0.10f, false);
 
-            // Césped: Z de -70 a 0 (no invade el edificio). Bug corregido.
-            CreateBox(patioRoot.transform, "Cesped",
-                new Vector3(BuildingLayout.Length * 0.5f, -0.10f, -35f),
-                new Vector3(90f, 0.20f, 70f), matGrass, layer);
+    // 1. Suelo base: cubre 7x el área del edificio (125 × 80 m)
+    //    X -30 a 95, Z -50 a 30. Atrapa TODAS las caídas.
+    CreateBox(patioRoot.transform, "SueloBase",
+        new Vector3(32.5f, -0.20f, -10f),
+        new Vector3(125f, 0.30f, 80f),
+        matConcrete, layer);
 
-            // Piso de concreto del patio (elevado 0.25m para no solaparse con el césped)
-            CreateBox(patioRoot.transform, "Piso_Patio",
-                new Vector3(32.5f, 0.25f, -15f),
-                new Vector3(35f, 0.30f, 20f), matConcrete, layer);
+    // 2. Césped decorativo al fondo del edificio
+    CreateBox(patioRoot.transform, "Cesped",
+        new Vector3(32.5f, -0.10f, -25f),
+        new Vector3(90f, 0.20f, 50f),
+        matGrass, layer);
 
-            var ap = new GameObject("AssemblyPoint");
-            ap.tag = "AssemblyPoint";
-            ap.layer = layer;
-            ap.transform.SetParent(patioRoot.transform, false);
-            ap.transform.position = new Vector3(32.5f, 0f, -15f);
-            var col = ap.AddComponent<BoxCollider>();
-            col.isTrigger = true;
-            col.size = new Vector3(20f, 6f, 20f);
-            col.center = new Vector3(0f, 3f, 0f);
-            ap.AddComponent<AssemblyPoint>();
+    // 3. Piso del patio de encuentro (elevado 10 cm sobre el césped)
+    CreateBox(patioRoot.transform, "Piso_Patio",
+        new Vector3(32.5f, -0.05f, -15f),
+        new Vector3(35f, 0.30f, 20f), matConcrete, layer);
 
-            CreateBox(patioRoot.transform, "Poste_Cartel",
-                new Vector3(32.5f, 1.5f, -15f), new Vector3(0.15f, 3f, 0.15f), matConcrete, layer);
-            CreateBox(patioRoot.transform, "Cartel_PuntoEncuentro",
-                new Vector3(32.5f, 3.2f, -15f), new Vector3(3f, 0.7f, 0.05f), matConcrete, layer);
+    // 4. Plaza de entrada frente a la fachada de PB (15 × 20 m)
+    CreateBox(patioRoot.transform, "Piso_Entrada",
+        new Vector3(-7.5f, -0.10f, 10f),
+        new Vector3(15f, 0.20f, 20f), matConcrete, layer);
 
-            float margin = 5f;
-            float x0 = -margin, x1 = BuildingLayout.Length + margin;
-            float z0 = -25f - margin, z1 = BuildingLayout.Width + margin;
-            CreateInvisibleWall(patioRoot.transform, "Limit_Sur",   new Vector3((x0 + x1) * 0.5f, 2f, z0), new Vector3(x1 - x0, 6f, 0.5f), layer);
-            CreateInvisibleWall(patioRoot.transform, "Limit_Norte", new Vector3((x0 + x1) * 0.5f, 2f, z1), new Vector3(x1 - x0, 6f, 0.5f), layer);
-            CreateInvisibleWall(patioRoot.transform, "Limit_Oeste", new Vector3(x0, 2f, (z0 + z1) * 0.5f), new Vector3(0.5f, 6f, z1 - z0), layer);
-            CreateInvisibleWall(patioRoot.transform, "Limit_Este",  new Vector3(x1, 2f, (z0 + z1) * 0.5f), new Vector3(0.5f, 6f, z1 - z0), layer);
-        }
+    // AssemblyPoint
+    var ap = new GameObject("AssemblyPoint");
+    ap.tag = "AssemblyPoint";
+    ap.layer = layer;
+    ap.transform.SetParent(patioRoot.transform, false);
+    ap.transform.position = new Vector3(32.5f, 0f, -15f);
+    var col = ap.AddComponent<BoxCollider>();
+    col.isTrigger = true;
+    col.size = new Vector3(20f, 6f, 20f);
+    col.center = new Vector3(0f, 3f, 0f);
+    ap.AddComponent<AssemblyPoint>();
+
+    // Cartel
+    CreateBox(patioRoot.transform, "Poste_Cartel",
+        new Vector3(32.5f, 1.5f, -15f), new Vector3(0.15f, 3f, 0.15f), matConcrete, layer);
+    CreateBox(patioRoot.transform, "Cartel_PuntoEncuentro",
+        new Vector3(32.5f, 3.2f, -15f), new Vector3(3f, 0.7f, 0.05f), matConcrete, layer);
+
+    // Límites del escenario (muros invisibles)
+    float margin = 5f;
+    float x0 = -margin, x1 = BuildingLayout.Length + margin;
+    float z0 = -25f - margin, z1 = BuildingLayout.Width + margin;
+    CreateInvisibleWall(patioRoot.transform, "Limit_Sur",   new Vector3((x0 + x1) * 0.5f, 2f, z0), new Vector3(x1 - x0, 6f, 0.5f), layer);
+    CreateInvisibleWall(patioRoot.transform, "Limit_Norte", new Vector3((x0 + x1) * 0.5f, 2f, z1), new Vector3(x1 - x0, 6f, 0.5f), layer);
+    CreateInvisibleWall(patioRoot.transform, "Limit_Oeste", new Vector3(x0, 2f, (z0 + z1) * 0.5f), new Vector3(0.5f, 6f, z1 - z0), layer);
+    CreateInvisibleWall(patioRoot.transform, "Limit_Este",  new Vector3(x1, 2f, (z0 + z1) * 0.5f), new Vector3(0.5f, 6f, z1 - z0), layer);
+}
 
         static void CreateInvisibleWall(Transform parent, string name, Vector3 center, Vector3 size, int layer)
         {

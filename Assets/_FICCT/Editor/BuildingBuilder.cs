@@ -233,8 +233,8 @@ static void BuildExteriorWalls(Transform parent, int floor, float baseY,
         // ⚠️ NO se crea Wall_Sur (Z=0) en PB → corredor abierto al patio.
         //    Las columnas las coloca Ground.cs.
         CreateWall(parent, new Vector3(0, 0, wid), new Vector3(len, 0, wid), baseY, h, t, northOpenings, "Wall_Norte", matWall, matGlass, layer);
-        CreateWall(parent, new Vector3(0, 0, 0),   new Vector3(0, 0, wid),   baseY, h, t, westOpenings,  "Wall_Oeste", matWall, matGlass, layer);
-        CreateWall(parent, new Vector3(len, 0, 0), new Vector3(len, 0, wid), baseY, h, t, eastOpenings,  "Wall_Este",  matWall, matGlass, layer);
+        CreateWall(parent, new Vector3(0, 0, 0),   new Vector3(0, 0, wid),   baseY, h, t, westOpenings,  "Wall_Oeste", matWall, matGlass, layer, addGlass: false);
+        CreateWall(parent, new Vector3(len, 0, 0), new Vector3(len, 0, wid), baseY, h, t, eastOpenings,  "Wall_Este",  matWall, matGlass, layer, addGlass: false);
         return;
     }
 
