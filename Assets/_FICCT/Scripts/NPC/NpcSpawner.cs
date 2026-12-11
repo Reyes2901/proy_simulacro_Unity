@@ -34,6 +34,17 @@ namespace FICCT.NPC
 
         void Start()
         {
+            var tri = NavMesh.CalculateTriangulation();
+            int verts = (tri.vertices == null) ? 0 : tri.vertices.Length;
+            Debug.Log($"[NpcSpawner] NavMesh: {verts} vértices triangulados.");
+
+            if (verts < 3)
+            {
+                Debug.LogError("[NpcSpawner] ✗ NO hay NavMesh en la escena. " +
+                    "Ejecuta: Tools > FICCT > Full Rebuild (all). NPCs NO serán spawneados.");
+                return;
+            }
+
             if (profiles.Count == 0)
             {
                 var loaded = Resources.LoadAll<NpcProfile>("NpcProfiles");
@@ -41,6 +52,7 @@ namespace FICCT.NPC
                 if (profiles.Count == 0)
                     Debug.LogWarning("[NpcSpawner] No hay perfiles en Resources/NpcProfiles.");
             }
+
             SpawnAll();
         }
 
@@ -66,7 +78,7 @@ namespace FICCT.NPC
             SpawnOnFloor(4, countP4, byFloor);
 
             Debug.Log($"[NpcSpawner] Total: {_spawned.Count} NPCs spawneados.");
-            EnsureDisoriented(2);  // garantiza al menos 2 desorientados
+            EnsureDisoriented(2);
         }
 
         void SpawnOnFloor(int floor, int count, Dictionary<int, List<RoomMarker>> byFloor)
@@ -87,8 +99,8 @@ namespace FICCT.NPC
 
                 if (!TrySampleNavMesh(pos, floorY, out Vector3 spawnPos))
                 {
-                    Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin NavMesh cerca de {pos} (floorY={floorY:F1}). Forzando spawn.");
-                    spawnPos = new Vector3(pos.x, floorY + 0.05f, pos.z);
+                    Debug.LogWarning($"[NpcSpawner] Piso {floor}: saltando NPC (sin NavMesh cerca de X={pos.x:F1} Z={pos.z:F1}).");
+                    continue;  // NO forzar
                 }
 
                 var npc = Instantiate(npcPrefab, spawnPos, Quaternion.identity);
@@ -96,12 +108,7 @@ namespace FICCT.NPC
                 npc.transform.SetParent(transform);
 
                 var agent = npc.GetComponent<NavMeshAgent>();
-                if (agent != null)
-                {
-                    agent.Warp(spawnPos);
-                    if (!agent.isOnNavMesh)
-                        Debug.LogError($"[NpcSpawner] NPC_{floor}_{i}: Warp falló, no está sobre NavMesh.");
-                }
+                if (agent != null) agent.Warp(spawnPos);
 
                 var controller = npc.GetComponent<NpcController>();
                 if (controller != null && profiles.Count > 0)
@@ -114,11 +121,10 @@ namespace FICCT.NPC
             Debug.Log($"[NpcSpawner] Piso {floor}: {spawned}/{count} spawneados.");
         }
 
-        // Intenta varias alturas y radios hasta encontrar un punto NavMesh del piso correcto.
         bool TrySampleNavMesh(Vector3 origin, float expectedY, out Vector3 result)
         {
-            float[] yOffsets = { 0.1f, 0.5f, 1.0f, 0f };
-            float[] radii    = { 1.5f, 2.5f, 4f };
+            float[] yOffsets = { 0.1f, 0.5f, 1.0f, 2.0f };
+            float[] radii    = { 1.5f, 2.5f, 4f, 6f };
             foreach (var yOff in yOffsets)
             {
                 var probe = new Vector3(origin.x, expectedY + yOff, origin.z);
@@ -126,10 +132,7 @@ namespace FICCT.NPC
                 {
                     if (NavMesh.SamplePosition(probe, out var hit, r, NavMesh.AllAreas)
                         && Mathf.Abs(hit.position.y - expectedY) <= 0.6f)
-                    {
-                        result = hit.position;
-                        return true;
-                    }
+                    { result = hit.position; return true; }
                 }
             }
             result = Vector3.zero;

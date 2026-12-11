@@ -12,21 +12,39 @@ namespace FICCT.EditorTools
         [MenuItem("Tools/FICCT/Create Npc System")]
         public static void CreateNpcSystem()
         {
+            var envRoot = GameObject.Find("--- ENVIRONMENT ---");
+            if (envRoot == null)
+            {
+                Debug.LogError("[NpcBuilder] No existe '--- ENVIRONMENT ---'. Ejecuta primero Tools > FICCT > Build Building.");
+                return;
+            }
+
             var old = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             if (old != null) AssetDatabase.DeleteAsset(PrefabPath);
-
             var prefab = BuildPrefab();
             if (prefab == null) return;
+
+            // AUTO-BAKE NavMesh
+            Debug.Log("[NpcBuilder] Horneando NavMesh automáticamente...");
+            NavMeshSetup.BuildNavMesh();
+
+            var tri = UnityEngine.AI.NavMesh.CalculateTriangulation();
+            int verts = (tri.vertices == null) ? 0 : tri.vertices.Length;
+            if (verts < 3)
+            {
+                Debug.LogError("[NpcBuilder] ✗ El NavMesh NO se generó (0 vértices). Revisa errores arriba.");
+                return;
+            }
+            Debug.Log($"[NpcBuilder] ✓ NavMesh OK: {verts} vértices.");
 
             var existingSpawner = Object.FindAnyObjectByType<NpcSpawner>();
             if (existingSpawner != null)
             {
-                // Solo refresca el prefab asignado
                 var so2 = new SerializedObject(existingSpawner);
                 so2.FindProperty("npcPrefab").objectReferenceValue = prefab;
                 so2.ApplyModifiedProperties();
-                Debug.LogWarning($"NpcSpawner existente actualizado con nuevo prefab.");
                 Selection.activeGameObject = existingSpawner.gameObject;
+                Debug.Log("NpcSpawner actualizado con prefab y NavMesh re-horneado.");
                 return;
             }
 
@@ -42,7 +60,16 @@ namespace FICCT.EditorTools
             so.FindProperty("npcPrefab").objectReferenceValue = prefab;
             so.ApplyModifiedProperties();
             Selection.activeGameObject = npcRoot;
-            Debug.Log("NpcSpawner agregado a '--- NPCS ---'.");
+            Debug.Log("✓ NpcSpawner creado con NavMesh horneado.");
+        }
+
+        [MenuItem("Tools/FICCT/Full Rebuild (all)")]
+        public static void FullRebuild()
+        {
+            BuildingBuilder.CleanAllMenu();
+            BuildingBuilder.BuildBuilding();
+            CreateNpcSystem();
+            Debug.Log("✓ Full Rebuild: edificio + NavMesh + NPC system completos.");
         }
 
         static GameObject BuildPrefab()
@@ -76,7 +103,6 @@ namespace FICCT.EditorTools
             agent.obstacleAvoidanceType = UnityEngine.AI.ObstacleAvoidanceType.HighQualityObstacleAvoidance;
             agent.baseOffset = 0f;
 
-            // Body / Head / Brazos / Piernas
             AddPrim(root, npcLayer, PrimitiveType.Capsule, "Body",
                 new Vector3(0f, 1.05f, 0f), new Vector3(0.35f, 0.35f, 0.35f), Quaternion.identity, mat);
             AddPrim(root, npcLayer, PrimitiveType.Sphere, "Head",
@@ -92,11 +118,12 @@ namespace FICCT.EditorTools
 
             root.AddComponent<NpcController>();
             root.AddComponent<NpcRoutine>();
+            root.AddComponent<DisorientedBehaviour>();
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             AssetDatabase.SaveAssets();
-            Debug.Log($"Npc.prefab (T3.3 con NpcRoutine) creado en {PrefabPath}");
+            Debug.Log($"Npc.prefab creado en {PrefabPath}");
             return prefab;
         }
 

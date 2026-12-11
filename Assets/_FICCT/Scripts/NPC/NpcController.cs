@@ -50,7 +50,6 @@ namespace FICCT.NPC
 
         void Start()
         {
-            // Si el spawner asigno un perfil, lo aplicamos.
             if (profile != null)
             {
                 baseSpeed = profile.RollSpeed();
@@ -75,7 +74,10 @@ namespace FICCT.NPC
 
         void HandleAlarm()
         {
-            if (CurrentState == NpcState.Idle || CurrentState == NpcState.Routine)
+            if (CurrentState != NpcState.Idle && CurrentState != NpcState.Routine) return;
+            if (profile != null && profile.startsDisoriented)
+                SetState(NpcState.Disoriented);
+            else
                 SetState(NpcState.Evacuating);
         }
 
@@ -106,6 +108,9 @@ namespace FICCT.NPC
                 case NpcState.Evacuating:
                     StartCoroutine(EvacuateCoroutine());
                     break;
+                case NpcState.Following:
+                    StartCoroutine(FollowCoroutine());
+                    break;
                 case NpcState.Saved:
                 case NpcState.Trapped:
                 case NpcState.Disoriented:
@@ -117,19 +122,11 @@ namespace FICCT.NPC
                     agent.isStopped = false;
                     agent.speed = baseSpeed;
                     break;
-                case NpcState.Following:
-                    agent.isStopped = false;
-                    agent.speed = baseSpeed * 1.1f;
-                    break;
             }
         }
 
         public void ForceState(NpcState state) => SetState(state);
-
-        public void AssignProfile(NpcProfile p)
-        {
-            profile = p;
-        }
+        public void AssignProfile(NpcProfile p) { profile = p; }
 
         IEnumerator EvacuateCoroutine()
         {
@@ -139,6 +136,28 @@ namespace FICCT.NPC
             agent.isStopped = false;
             agent.speed = baseSpeed * evacuationSpeedMultiplier;
             if (_hasAssembly) agent.SetDestination(_assemblyPos);
+        }
+
+        IEnumerator FollowCoroutine()
+        {
+            agent.isStopped = false;
+            agent.speed = baseSpeed * 1.1f;
+
+            var player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null) { SetState(NpcState.Evacuating); yield break; }
+
+            while (CurrentState == NpcState.Following)
+            {
+                if (Assembly != null && Assembly.Contains(transform.position))
+                { SetState(NpcState.Saved); yield break; }
+
+                float dist = Vector3.Distance(transform.position, player.transform.position);
+                if (dist > 8f) { agent.isStopped = true; }
+                else if (dist > 2f) { agent.isStopped = false; agent.SetDestination(player.transform.position); }
+                else { agent.isStopped = true; }
+
+                yield return new WaitForSeconds(0.3f);
+            }
         }
 
         public void Replan()
