@@ -1,0 +1,146 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.AI;
+using FICCT.Core;
+using FICCT.Building;
+
+namespace FICCT.NPC
+{
+    [RequireComponent(typeof(NavMeshAgent))]
+    public class NpcController : MonoBehaviour
+    {
+        public enum NpcState { Idle, Routine, Evacuating, Disoriented, Trapped, Following, Saved, Dead }
+
+        [Header("Movimiento")]
+        [SerializeField] float baseSpeed = 2f;
+        [SerializeField] float evacuationSpeedMultiplier = 1.4f;
+        [SerializeField] float reactionDelayMin = 0f;
+        [SerializeField] float reactionDelayMax = 4f;
+
+        [Header("Referencias")]
+        [SerializeField] NavMeshAgent agent;
+
+        public NpcState CurrentState { get; private set; } = NpcState.Idle;
+        public AssemblyPoint Assembly { get; private set; }
+
+        Vector3 _assemblyPos;
+        bool _hasAssembly;
+        float _stuckTimer;
+
+        void Awake()
+        {
+            if (agent == null) agent = GetComponent<NavMeshAgent>();
+            agent.speed = baseSpeed;
+        }
+
+        void OnEnable()
+        {
+            GameEvents.OnAlarmStarted += HandleAlarm;
+            GameEvents.OnRouteBlocked += HandleRouteBlocked;
+        }
+
+        void OnDisable()
+        {
+            GameEvents.OnAlarmStarted -= HandleAlarm;
+            GameEvents.OnRouteBlocked -= HandleRouteBlocked;
+        }
+
+        void Start()
+        {
+            var ap = Object.FindAnyObjectByType<AssemblyPoint>();
+            if (ap != null)
+            {
+                Assembly = ap;
+                _assemblyPos = ap.transform.position;
+                _hasAssembly = true;
+            }
+            else Debug.LogWarning($"[Npc] {name}: no se encontró AssemblyPoint en la escena.");
+
+            if (CurrentState == NpcState.Idle) SetState(NpcState.Routine);
+        }
+
+        void Update()
+        {
+            if (CurrentState == NpcState.Evacuating) UpdateEvacuating();
+        }
+
+        void HandleAlarm()
+        {
+            if (CurrentState == NpcState.Idle || CurrentState == NpcState.Routine)
+                SetState(NpcState.Evacuating);
+        }
+
+        void HandleRouteBlocked(Transform blocked) => Replan();
+
+        void UpdateEvacuating()
+        {
+            if (!_hasAssembly) return;
+
+            if (Assembly != null && Assembly.Contains(transform.position))
+            {
+                SetState(NpcState.Saved);
+                return;
+            }
+
+            if (agent.velocity.magnitude < 0.05f && !agent.pathPending)
+            {
+                _stuckTimer += Time.deltaTime;
+                if (_stuckTimer > 3f) { Replan(); _stuckTimer = 0f; }
+            }
+            else _stuckTimer = 0f;
+        }
+
+        public void SetState(NpcState newState)
+        {
+            if (CurrentState == newState) return;
+            CurrentState = newState;
+            StopAllCoroutines();
+
+            switch (newState)
+            {
+                case NpcState.Evacuating:
+                    StartCoroutine(EvacuateCoroutine());
+                    break;
+                case NpcState.Saved:
+                case NpcState.Trapped:
+                case NpcState.Disoriented:
+                    agent.isStopped = true;
+                    agent.ResetPath();
+                    break;
+                case NpcState.Routine:
+                case NpcState.Idle:
+                    agent.isStopped = false;
+                    agent.speed = baseSpeed;
+                    break;
+                case NpcState.Following:
+                    agent.isStopped = false;
+                    agent.speed = baseSpeed * 1.1f;
+                    break;
+            }
+        }
+
+        public void ForceState(NpcState state) => SetState(state);
+
+        IEnumerator EvacuateCoroutine()
+        {
+            agent.isStopped = true;
+            float delay = Random.Range(reactionDelayMin, reactionDelayMax);
+            yield return new WaitForSeconds(delay);
+
+            if (CurrentState != NpcState.Evacuating) yield break;
+            agent.isStopped = false;
+            agent.speed = baseSpeed * evacuationSpeedMultiplier;
+            if (_hasAssembly) agent.SetDestination(_assemblyPos);
+        }
+
+        public void Replan()
+        {
+            if (!_hasAssembly || CurrentState != NpcState.Evacuating) return;
+            if (NavMesh.SamplePosition(transform.position, out var hit, 3f, NavMesh.AllAreas))
+                if (Vector3.Distance(hit.position, transform.position) > 0.5f) agent.Warp(hit.position);
+
+            agent.ResetPath();
+            agent.SetDestination(_assemblyPos);
+        }
+    }
+}
