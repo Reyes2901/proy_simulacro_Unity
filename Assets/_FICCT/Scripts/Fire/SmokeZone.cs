@@ -42,7 +42,9 @@ namespace FICCT.Fire
         [SerializeField] ParticleSystem particles;
 
         public float Density { get; private set; }
-
+                /// <summary>1 = normal. CloseDoorMission lo baja (p. ej. 0.3) mientras la puerta está cerrada.</summary>
+        public float GrowthMultiplier { get; set; } = 1f;
+        
         FireSource source;
         float expandT;
 
@@ -67,8 +69,8 @@ namespace FICCT.Fire
 
             if (burning)
             {
-                Density = Mathf.Min(1f, Density + densityPerSecond * (0.5f + source.Intensity) * Time.deltaTime);
-                expandT = Mathf.Min(1f, expandT + Time.deltaTime / expandSeconds);
+                Density = Mathf.Min(1f, Density + densityPerSecond * GrowthMultiplier * (0.5f + source.Intensity) * Time.deltaTime);
+                expandT = Mathf.Min(1f, expandT + GrowthMultiplier * Time.deltaTime / expandSeconds);
             }
             else
             {

@@ -101,7 +101,8 @@ namespace FICCT.Core
         {
             if (person == null || !savedSet.Add(person)) return;
             SavedByPlayer++;
-            Debug.Log($"[EvacuationTracker] Salvados por el jugador: {SavedByPlayer}");
+            if (arrived.Add(person)) Evacuated++;   // los rescatados también cuentan como evacuados
+            Debug.Log($"[EvacuationTracker] Salvados por el jugador: {SavedByPlayer} | Evacuados: {Evacuated}/{TotalNpc}");
             OnCountChanged?.Invoke();
         }
 
