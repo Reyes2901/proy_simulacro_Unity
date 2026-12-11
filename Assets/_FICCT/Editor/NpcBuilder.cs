@@ -1,6 +1,10 @@
 using UnityEngine;
 using UnityEditor;
 using FICCT.NPC;
+using FICCT.Core;
+using FICCT.Building;
+using FICCT.Building.EditorTools;
+
 
 namespace FICCT.EditorTools
 {
