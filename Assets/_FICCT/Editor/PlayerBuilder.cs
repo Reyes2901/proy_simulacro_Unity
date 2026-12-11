@@ -17,7 +17,7 @@ namespace FICCT.EditorTools
                 return;
             }
 
-            var existing = Object.FindFirstObjectByType<FirstPersonController>();
+            var existing = Object.FindAnyObjectByType<FirstPersonController>();
             if (existing != null)
             {
                 Debug.LogWarning($"Ya existe un Player ('{existing.gameObject.name}'). Borralo primero.");

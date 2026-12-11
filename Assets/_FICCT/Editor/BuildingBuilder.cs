@@ -105,6 +105,7 @@ namespace FICCT.Building.EditorTools
             BuildMainStair(floorRoot.transform, floor, matSlab, matRailing, layer);
             BuildElevator (floorRoot.transform, floor, matElevator, matElevatorDoor, layer);
             BuildProps    (floorRoot.transform, floor, layer);
+            BuildStairSafetyRails(floorRoot.transform, floor, layer);
         }
 
         internal static List<Rect> GetSlabHolesForFloor(int floor)
@@ -526,5 +527,44 @@ static void BuildExteriorWalls(Transform parent, int floor, float baseY,
             inst.transform.rotation = rot;
             inst.name = name;
         }
+                // ============================================================
+        //  Safety rails invisibles alrededor del hueco de escalera
+        //  Previenen que el jugador caiga. No afectan a NPCs (NavMesh ya excluye el hueco).
+        // ============================================================
+        static void BuildStairSafetyRails(Transform parent, int floor, int layer)
+{
+    if (floor == 0) return;
+
+    float y0 = GameConstants.FloorY(floor);
+    float railH = GameConstants.WallHeight;
+    float t = 0.1f;
+
+    // --- Entradas al stairwell (Z=11.75): solo X 17-19 y X 21-23 pueden pasar ---
+    CreateInvisibleRail(parent, "SafetyRail_EntryW",
+        new Vector3(16.5f, y0 + railH * 0.5f, 11.75f), new Vector3(1f, railH, t), layer);
+    CreateInvisibleRail(parent, "SafetyRail_EntryC",
+        new Vector3(20f, y0 + railH * 0.5f, 11.75f), new Vector3(2f, railH, t), layer);
+    CreateInvisibleRail(parent, "SafetyRail_EntryE",
+        new Vector3(23.5f, y0 + railH * 0.5f, 11.75f), new Vector3(1f, railH, t), layer);
+
+    // --- Barandas laterales en los bordes de las rampas (evita caer del lado) ---
+    // Rampa A (X 17-19): rail en X=17 (borde oeste)
+    CreateInvisibleRail(parent, "SafetyRail_RampA_W",
+        new Vector3(17f, y0 + railH * 0.5f, 15.875f), new Vector3(t, railH, 8.25f), layer);
+    // Rampa B (X 21-23): rail en X=23 (borde este)
+    CreateInvisibleRail(parent, "SafetyRail_RampB_E",
+        new Vector3(23f, y0 + railH * 0.5f, 15.875f), new Vector3(t, railH, 8.25f), layer);
+}
+
+        static void CreateInvisibleRail(Transform parent, string name, Vector3 center, Vector3 size, int layer)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = center;
+            go.layer = layer;
+            var col = go.AddComponent<BoxCollider>();
+            col.size = size;
+        }
     }
+    
 }
