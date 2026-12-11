@@ -6,8 +6,6 @@ using FICCT.Building;
 
 namespace FICCT.NPC
 {
-    // Componente que da vida al NPC antes de la alarma.
-    // Se activa cuando NpcController.State == Routine y se detiene al cambiar.
     [RequireComponent(typeof(NpcController))]
     [RequireComponent(typeof(NavMeshAgent))]
     public class NpcRoutine : MonoBehaviour
@@ -31,6 +29,7 @@ namespace FICCT.NPC
         readonly List<RoomMarker> _floorRooms = new List<RoomMarker>();
         Coroutine _routineCoroutine;
         bool _routineStarted;
+        float _lastRetry;
 
         public void SetProfile(NpcProfile profile)
         {
@@ -46,12 +45,12 @@ namespace FICCT.NPC
 
         void OnEnable()
         {
-            _controller.OnStateChanged += HandleStateChanged;
+            if (_controller != null) _controller.OnStateChanged += HandleStateChanged;
         }
 
         void OnDisable()
         {
-            _controller.OnStateChanged -= HandleStateChanged;
+            if (_controller != null) _controller.OnStateChanged -= HandleStateChanged;
             StopRoutine();
             ReleaseCurrentReservation();
         }
@@ -59,49 +58,49 @@ namespace FICCT.NPC
         void Start()
         {
             CacheFloorRooms();
-
-            // Si el NpcSpawner ya nos dejo en Routine, arrancamos aqui.
-            // Si no, arrancamos cuando OnStateChanged lo avise.
-            if (_controller.CurrentState == NpcController.NpcState.Routine && !_routineStarted)
+            if (_controller.CurrentState == NpcController.NpcState.Routine)
                 BeginRoutine();
+        }
+
+        void Update()
+        {
+            // Reintento defensivo: si el Start de NpcController se ejecuto antes que el nuestro,
+            // BeginRoutine pudo fallar por rooms no cacheados. Reintentamos periodicamente.
+            if (_controller.CurrentState == NpcController.NpcState.Routine && !_routineStarted)
+            {
+                if (Time.time - _lastRetry > 0.3f)
+                {
+                    _lastRetry = Time.time;
+                    BeginRoutine();
+                }
+            }
         }
 
         void HandleStateChanged(NpcController.NpcState state)
         {
-            if (state == NpcController.NpcState.Routine)
-            {
-                if (!_routineStarted) BeginRoutine();
-            }
-            else
-            {
-                StopRoutine();
-                ReleaseCurrentReservation();
-            }
+            if (state == NpcController.NpcState.Routine) BeginRoutine();
+            else { StopRoutine(); ReleaseCurrentReservation(); }
         }
 
         void CacheFloorRooms()
         {
             _floorRooms.Clear();
+            int floor = Mathf.RoundToInt(transform.position.y / 3.6f);
             var markers = Object.FindObjectsByType<RoomMarker>(FindObjectsSortMode.None);
             foreach (var m in markers)
-                if (m.floor == _controllerFloor())
-                    _floorRooms.Add(m);
-        }
-
-        int _controllerFloor()
-        {
-            // NpcController no expone floor; aproximamos por Y.
-            return Mathf.RoundToInt(transform.position.y / 3.6f);
+                if (m.floor == floor) _floorRooms.Add(m);
         }
 
         void BeginRoutine()
         {
             if (_routineStarted) return;
+            if (_floorRooms.Count == 0) CacheFloorRooms();
+            if (_floorRooms.Count == 0) return;   // reintenta en Update
+
             _routineStarted = true;
+            Debug.Log($"[NpcRoutine] {name}: rutina {routineType} iniciada (piso {Mathf.RoundToInt(transform.position.y / 3.6f)}, {_floorRooms.Count} rooms).");
 
-            if (_floorRooms.Count == 0) { Debug.LogWarning($"[NpcRoutine] {name}: sin RoomMarkers en este piso."); return; }
-
-            if (routineType == RoutineType.Stationary) return;   // no camina
+            if (routineType == RoutineType.Stationary) return;
             if (_routineCoroutine != null) StopCoroutine(_routineCoroutine);
             _routineCoroutine = StartCoroutine(RoutineLoop());
         }
@@ -123,15 +122,12 @@ namespace FICCT.NPC
             }
         }
 
-        // --- Walker: entra a un aula, espera, sale, elige otra ---
         IEnumerator WalkerCycle()
         {
             var target = PickRoom();
             if (target == null) { yield return new WaitForSeconds(3f); yield break; }
-
             ReserveRoom(target);
             yield return MoveTo(target.door, 1.5f);
-
             if (target.inside != null)
             {
                 yield return MoveTo(target.inside, 1f);
@@ -142,12 +138,10 @@ namespace FICCT.NPC
             yield return new WaitForSeconds(Random.Range(walkMinWait, walkMaxWait));
         }
 
-        // --- Pacer: camina entre 2-4 puntos del pasillo ---
         IEnumerator PacerCycle()
         {
             var a = PickRoom(); var b = PickRoom();
             if (a == null || b == null || a == b) { yield return new WaitForSeconds(3f); yield break; }
-
             yield return MoveTo(a.door, 1f);
             yield return new WaitForSeconds(Random.Range(2f, 4f));
             yield return MoveTo(b.door, 1f);
@@ -157,9 +151,9 @@ namespace FICCT.NPC
         IEnumerator MoveTo(Transform target, float stop)
         {
             if (target == null) yield break;
+            if (!NavMesh.SamplePosition(target.position, out var hit, 2f, NavMesh.AllAreas)) yield break;
             _agent.isStopped = false;
             _agent.stoppingDistance = stop;
-            if (!NavMesh.SamplePosition(target.position, out var hit, 2f, NavMesh.AllAreas)) yield break;
             _agent.SetDestination(hit.position);
 
             float t = 0f;
@@ -172,7 +166,6 @@ namespace FICCT.NPC
             }
         }
 
-        // --- Room reservation ---
         void ReserveRoom(RoomMarker m)
         {
             if (m == null) return;
@@ -183,7 +176,8 @@ namespace FICCT.NPC
 
         void ReleaseCurrentReservation()
         {
-            if (_currentReservation != null) { _currentReservation.occupied = Mathf.Max(0, _currentReservation.occupied - 1); _currentReservation = null; }
+            if (_currentReservation != null)
+            { _currentReservation.occupied = Mathf.Max(0, _currentReservation.occupied - 1); _currentReservation = null; }
         }
 
         RoomMarker PickRoom()
@@ -192,8 +186,7 @@ namespace FICCT.NPC
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 var m = _floorRooms[Random.Range(0, _floorRooms.Count)];
-                if (m == null) continue;
-                if (m.occupied < maxNpcPerRoom && m.door != null) return m;
+                if (m != null && m.occupied < maxNpcPerRoom && m.door != null) return m;
             }
             return null;
         }

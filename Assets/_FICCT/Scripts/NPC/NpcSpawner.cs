@@ -34,13 +34,12 @@ namespace FICCT.NPC
 
         void Start()
         {
-            // Carga automatica de perfiles si no estan asignados
             if (profiles.Count == 0)
             {
                 var loaded = Resources.LoadAll<NpcProfile>("NpcProfiles");
                 if (loaded != null) profiles.AddRange(loaded);
                 if (profiles.Count == 0)
-                    Debug.LogWarning("[NpcSpawner] No se encontraron perfiles en Resources/NpcProfiles. Usa Tools > FICCT > Create Npc Profiles.");
+                    Debug.LogWarning("[NpcSpawner] No hay perfiles en Resources/NpcProfiles.");
             }
             SpawnAll();
         }
@@ -65,7 +64,9 @@ namespace FICCT.NPC
             SpawnOnFloor(2, countP2, byFloor);
             SpawnOnFloor(3, countP3, byFloor);
             SpawnOnFloor(4, countP4, byFloor);
-            Debug.Log($"[NpcSpawner] {_spawned.Count} NPCs spawneados (total esperado 26).");
+
+            Debug.Log($"[NpcSpawner] Total: {_spawned.Count} NPCs spawneados.");
+            EnsureDisoriented(2);  // garantiza al menos 2 desorientados
         }
 
         void SpawnOnFloor(int floor, int count, Dictionary<int, List<RoomMarker>> byFloor)
@@ -73,40 +74,83 @@ namespace FICCT.NPC
             if (!byFloor.TryGetValue(floor, out var list) || list.Count == 0)
             { Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin RoomMarkers."); return; }
 
-            // Shuffle para no concentrar en el mismo room
             var pool = new List<RoomMarker>(list);
             for (int i = pool.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (pool[i], pool[j]) = (pool[j], pool[i]); }
 
             float floorY = floor * 3.6f;
+            int spawned = 0;
+
             for (int i = 0; i < count; i++)
             {
                 var marker = pool[i % pool.Count];
                 Vector3 pos = marker.inside != null ? marker.inside.position : marker.transform.position;
 
-                if (NavMesh.SamplePosition(pos, out var hit, 1.5f, NavMesh.AllAreas))
+                if (!TrySampleNavMesh(pos, floorY, out Vector3 spawnPos))
                 {
-                    Vector3 spawnPos = hit.position;
-                    spawnPos.y = floorY;
-                    var npc = Instantiate(npcPrefab, spawnPos, Quaternion.identity);
-                    npc.name = $"NPC_{floor}_{i}";
-                    npc.transform.SetParent(transform);
-
-                    var agent = npc.GetComponent<NavMeshAgent>();
-                    if (agent != null) agent.Warp(spawnPos);
-
-                    // Perfil aleatorio
-                    var controller = npc.GetComponent<NpcController>();
-                    if (controller != null && profiles.Count > 0)
-                    {
-                        var prof = profiles[Random.Range(0, profiles.Count)];
-                        controller.AssignProfile(prof);
-                    }
-
-                    ApplyRandomColor(npc);
-                    _spawned.Add(npc);
+                    Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin NavMesh cerca de {pos} (floorY={floorY:F1}). Forzando spawn.");
+                    spawnPos = new Vector3(pos.x, floorY + 0.05f, pos.z);
                 }
-                else Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin NavMesh cerca de {pos}.");
+
+                var npc = Instantiate(npcPrefab, spawnPos, Quaternion.identity);
+                npc.name = $"NPC_{floor}_{i}";
+                npc.transform.SetParent(transform);
+
+                var agent = npc.GetComponent<NavMeshAgent>();
+                if (agent != null)
+                {
+                    agent.Warp(spawnPos);
+                    if (!agent.isOnNavMesh)
+                        Debug.LogError($"[NpcSpawner] NPC_{floor}_{i}: Warp falló, no está sobre NavMesh.");
+                }
+
+                var controller = npc.GetComponent<NpcController>();
+                if (controller != null && profiles.Count > 0)
+                    controller.AssignProfile(profiles[Random.Range(0, profiles.Count)]);
+
+                ApplyRandomColor(npc);
+                _spawned.Add(npc);
+                spawned++;
             }
+            Debug.Log($"[NpcSpawner] Piso {floor}: {spawned}/{count} spawneados.");
+        }
+
+        // Intenta varias alturas y radios hasta encontrar un punto NavMesh del piso correcto.
+        bool TrySampleNavMesh(Vector3 origin, float expectedY, out Vector3 result)
+        {
+            float[] yOffsets = { 0.1f, 0.5f, 1.0f, 0f };
+            float[] radii    = { 1.5f, 2.5f, 4f };
+            foreach (var yOff in yOffsets)
+            {
+                var probe = new Vector3(origin.x, expectedY + yOff, origin.z);
+                foreach (var r in radii)
+                {
+                    if (NavMesh.SamplePosition(probe, out var hit, r, NavMesh.AllAreas)
+                        && Mathf.Abs(hit.position.y - expectedY) <= 0.6f)
+                    {
+                        result = hit.position;
+                        return true;
+                    }
+                }
+            }
+            result = Vector3.zero;
+            return false;
+        }
+
+        void EnsureDisoriented(int target)
+        {
+            if (profiles.Count == 0) return;
+            var disorientedProfile = profiles.Find(p => p.startsDisoriented);
+            if (disorientedProfile == null) return;
+            int applied = 0;
+            for (int attempts = 0; attempts < 30 && applied < target && _spawned.Count > 0; attempts++)
+            {
+                var npc = _spawned[Random.Range(0, _spawned.Count)];
+                var ctrl = npc.GetComponent<NpcController>();
+                if (ctrl == null || ctrl.Profile == disorientedProfile) continue;
+                ctrl.AssignProfile(disorientedProfile);
+                applied++;
+            }
+            Debug.Log($"[NpcSpawner] {applied} NPCs marcados como desorientados.");
         }
 
         void ApplyRandomColor(GameObject npc)
