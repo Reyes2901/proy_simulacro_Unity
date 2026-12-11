@@ -19,9 +19,12 @@ namespace FICCT.NPC
 
         [Header("Referencias")]
         [SerializeField] NavMeshAgent agent;
+        [SerializeField] NpcProfile profile;
 
+        public event System.Action<NpcState> OnStateChanged;
         public NpcState CurrentState { get; private set; } = NpcState.Idle;
         public AssemblyPoint Assembly { get; private set; }
+        public NpcProfile Profile => profile;
 
         Vector3 _assemblyPos;
         bool _hasAssembly;
@@ -30,7 +33,7 @@ namespace FICCT.NPC
         void Awake()
         {
             if (agent == null) agent = GetComponent<NavMeshAgent>();
-            agent.speed = baseSpeed;
+            if (agent != null) agent.speed = baseSpeed;
         }
 
         void OnEnable()
@@ -47,14 +50,20 @@ namespace FICCT.NPC
 
         void Start()
         {
-            var ap = Object.FindAnyObjectByType<AssemblyPoint>();
-            if (ap != null)
+            // Si el spawner asigno un perfil, lo aplicamos.
+            if (profile != null)
             {
-                Assembly = ap;
-                _assemblyPos = ap.transform.position;
-                _hasAssembly = true;
+                baseSpeed = profile.RollSpeed();
+                reactionDelayMin = profile.reactionDelayMin;
+                reactionDelayMax = profile.reactionDelayMax;
+                if (agent != null) agent.speed = baseSpeed;
+                var routine = GetComponent<NpcRoutine>();
+                if (routine != null) routine.SetProfile(profile);
             }
-            else Debug.LogWarning($"[Npc] {name}: no se encontró AssemblyPoint en la escena.");
+
+            var ap = Object.FindAnyObjectByType<AssemblyPoint>();
+            if (ap != null) { Assembly = ap; _assemblyPos = ap.transform.position; _hasAssembly = true; }
+            else Debug.LogWarning($"[Npc] {name}: sin AssemblyPoint.");
 
             if (CurrentState == NpcState.Idle) SetState(NpcState.Routine);
         }
@@ -75,12 +84,7 @@ namespace FICCT.NPC
         void UpdateEvacuating()
         {
             if (!_hasAssembly) return;
-
-            if (Assembly != null && Assembly.Contains(transform.position))
-            {
-                SetState(NpcState.Saved);
-                return;
-            }
+            if (Assembly != null && Assembly.Contains(transform.position)) { SetState(NpcState.Saved); return; }
 
             if (agent.velocity.magnitude < 0.05f && !agent.pathPending)
             {
@@ -95,6 +99,7 @@ namespace FICCT.NPC
             if (CurrentState == newState) return;
             CurrentState = newState;
             StopAllCoroutines();
+            OnStateChanged?.Invoke(newState);
 
             switch (newState)
             {
@@ -121,12 +126,15 @@ namespace FICCT.NPC
 
         public void ForceState(NpcState state) => SetState(state);
 
+        public void AssignProfile(NpcProfile p)
+        {
+            profile = p;
+        }
+
         IEnumerator EvacuateCoroutine()
         {
             agent.isStopped = true;
-            float delay = Random.Range(reactionDelayMin, reactionDelayMax);
-            yield return new WaitForSeconds(delay);
-
+            yield return new WaitForSeconds(Random.Range(reactionDelayMin, reactionDelayMax));
             if (CurrentState != NpcState.Evacuating) yield break;
             agent.isStopped = false;
             agent.speed = baseSpeed * evacuationSpeedMultiplier;
@@ -138,7 +146,6 @@ namespace FICCT.NPC
             if (!_hasAssembly || CurrentState != NpcState.Evacuating) return;
             if (NavMesh.SamplePosition(transform.position, out var hit, 3f, NavMesh.AllAreas))
                 if (Vector3.Distance(hit.position, transform.position) > 0.5f) agent.Warp(hit.position);
-
             agent.ResetPath();
             agent.SetDestination(_assemblyPos);
         }

@@ -10,6 +10,9 @@ namespace FICCT.NPC
         [Header("Prefab")]
         [SerializeField] GameObject npcPrefab;
 
+        [Header("Perfiles")]
+        [SerializeField] List<NpcProfile> profiles = new List<NpcProfile>();
+
         [Header("Distribucion por piso")]
         [SerializeField] int countPB = 3;
         [SerializeField] int countP1 = 5;
@@ -29,14 +32,24 @@ namespace FICCT.NPC
 
         readonly List<GameObject> _spawned = new List<GameObject>();
 
-        void Start() => SpawnAll();
+        void Start()
+        {
+            // Carga automatica de perfiles si no estan asignados
+            if (profiles.Count == 0)
+            {
+                var loaded = Resources.LoadAll<NpcProfile>("NpcProfiles");
+                if (loaded != null) profiles.AddRange(loaded);
+                if (profiles.Count == 0)
+                    Debug.LogWarning("[NpcSpawner] No se encontraron perfiles en Resources/NpcProfiles. Usa Tools > FICCT > Create Npc Profiles.");
+            }
+            SpawnAll();
+        }
 
         [ContextMenu("Respawn")]
         public void SpawnAll()
         {
             foreach (var go in _spawned) if (go != null) Destroy(go);
             _spawned.Clear();
-
             if (npcPrefab == null) { Debug.LogError("[NpcSpawner] Falta npcPrefab."); return; }
 
             var markers = Object.FindObjectsByType<RoomMarker>(FindObjectsSortMode.None);
@@ -52,49 +65,47 @@ namespace FICCT.NPC
             SpawnOnFloor(2, countP2, byFloor);
             SpawnOnFloor(3, countP3, byFloor);
             SpawnOnFloor(4, countP4, byFloor);
-
             Debug.Log($"[NpcSpawner] {_spawned.Count} NPCs spawneados (total esperado 26).");
         }
 
         void SpawnOnFloor(int floor, int count, Dictionary<int, List<RoomMarker>> byFloor)
         {
             if (!byFloor.TryGetValue(floor, out var list) || list.Count == 0)
-            {
-                Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin RoomMarkers.");
-                return;
-            }
+            { Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin RoomMarkers."); return; }
+
+            // Shuffle para no concentrar en el mismo room
+            var pool = new List<RoomMarker>(list);
+            for (int i = pool.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (pool[i], pool[j]) = (pool[j], pool[i]); }
 
             float floorY = floor * 3.6f;
-
             for (int i = 0; i < count; i++)
             {
-                var marker = list[Random.Range(0, list.Count)];
+                var marker = pool[i % pool.Count];
                 Vector3 pos = marker.inside != null ? marker.inside.position : marker.transform.position;
-                // pos esta a floor + 1 (Y del marker), SamplePosition busca NavMesh debajo
 
                 if (NavMesh.SamplePosition(pos, out var hit, 1.5f, NavMesh.AllAreas))
                 {
-                    // Pies al piso. Si SamplePosition devolvio Y raro (por rampa), forzar floor.
                     Vector3 spawnPos = hit.position;
-                    if (Mathf.Abs(spawnPos.y - floorY) > 0.5f) spawnPos.y = floorY;
-                    else spawnPos.y = floorY;
-
+                    spawnPos.y = floorY;
                     var npc = Instantiate(npcPrefab, spawnPos, Quaternion.identity);
                     npc.name = $"NPC_{floor}_{i}";
                     npc.transform.SetParent(transform);
 
-                    // Forzar Warp al NavMesh (por si el prefab no toca exactamente)
                     var agent = npc.GetComponent<NavMeshAgent>();
                     if (agent != null) agent.Warp(spawnPos);
+
+                    // Perfil aleatorio
+                    var controller = npc.GetComponent<NpcController>();
+                    if (controller != null && profiles.Count > 0)
+                    {
+                        var prof = profiles[Random.Range(0, profiles.Count)];
+                        controller.AssignProfile(prof);
+                    }
 
                     ApplyRandomColor(npc);
                     _spawned.Add(npc);
                 }
-                else
-                {
-                    Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin NavMesh cerca de {pos}. " +
-                        "Verifica que Build NavMesh cubra los RoomMarkers.");
-                }
+                else Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin NavMesh cerca de {pos}.");
             }
         }
 
@@ -103,23 +114,11 @@ namespace FICCT.NPC
             if (colors.Count == 0) return;
             var renderers = npc.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
-
             var mat = new Material(renderers[0].sharedMaterial);
             var c = colors[Random.Range(0, colors.Count)];
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
             mat.color = c;
             foreach (var r in renderers) r.sharedMaterial = mat;
-        }
-
-        void OnDrawGizmosSelected()
-        {
-            var markers = Object.FindObjectsByType<RoomMarker>(FindObjectsSortMode.None);
-            Gizmos.color = Color.cyan;
-            foreach (var m in markers)
-            {
-                var pos = m.inside != null ? m.inside.position : m.transform.position;
-                Gizmos.DrawWireSphere(pos, 0.4f);
-            }
         }
     }
 }
