@@ -8,7 +8,9 @@ namespace FICCT.Building.EditorTools
     {
         // Escalera de emergencia exterior (muro ESTE, X=65)
         // X 65-67.4 (2.4m), Z 8.5-15.5 (7m)
-        // Doors en P1, P2, P3, P4. Ladder de P1 al suelo.
+        // U-shape desde PB (Y=0) hasta P4 (Y=14.4). 4 tramos idénticos apilados.
+        // Sin descenso especial ni escalerilla: PB->P1 es un tramo más, igual a los demás.
+        // Sin cristal en ninguna parte.
 
         const float ESW_WALL_X    = 65f;
         const float ESW_OUTER_X   = 67.4f;
@@ -41,15 +43,16 @@ namespace FICCT.Building.EditorTools
             if (floor >= 1 && floor <= 4)
                 BuildEmergencyLanding(root.transform, floor, matRed, matDark, layer);
 
-            if (floor >= 1 && floor <= 3)
+            // U-shape: PB->P1 (floor 0), P1->P2 (floor 1), P2->P3 (floor 2), P3->P4 (floor 3)
+            if (floor >= 0 && floor <= 3)
                 BuildEmergencyFlight(root.transform, floor, matRed, layer);
 
-            if (floor == 1)
-            BuildEmergencyGroundDescent(root.transform, matRed, layer);
+            if (floor == 0)
+                BuildEmergencyExitStep(root.transform, matRed, layer);
         }
 
         // ============================================================
-        //  Columnas I-beam (una sola vez, altura completa)
+        //  Columnas I-beam (una sola vez, altura completa PB->P4+baranda)
         // ============================================================
         static void BuildEmergencyColumns(Transform parent, Material matRed, int layer)
         {
@@ -66,7 +69,7 @@ namespace FICCT.Building.EditorTools
         }
 
         // ============================================================
-        //  Landing por piso + puerta
+        //  Landing por piso + puerta (P1..P4)
         // ============================================================
         static void BuildEmergencyLanding(Transform parent, int floor, Material matRed, Material matDark, int layer)
         {
@@ -79,7 +82,7 @@ namespace FICCT.Building.EditorTools
                 new Vector3(ESW_WIDTH, ESW_PLAT_T, ESW_DOOR_Z1 - ESW_DOOR_Z0),
                 matRed, layer);
 
-            // Grating (slats en la superficie)
+            // Grating (slats)
             int slats = 14;
             for (int i = 0; i < slats; i++)
             {
@@ -105,7 +108,7 @@ namespace FICCT.Building.EditorTools
                     new Vector3(ESW_RAIL_T, ESW_RAIL_H, ESW_RAIL_T), matRed, layer);
             }
 
-            // Baranda sur
+            // Baranda sur (NO bloquea flights porque los flights van al norte, Z 11.5-15.5)
             CreateBox(parent, "Rail_South_Top",
                 new Vector3((ESW_WALL_X + ESW_OUTER_X) * 0.5f, y + ESW_RAIL_H, ESW_DOOR_Z0 + ESW_RAIL_T * 0.5f),
                 new Vector3(ESW_WIDTH, ESW_RAIL_T, ESW_RAIL_T), matRed, layer);
@@ -127,7 +130,12 @@ namespace FICCT.Building.EditorTools
         }
 
         // ============================================================
-        //  U-shape flight de piso N a N+1
+        //  U-shape flight de piso N a N+1 (funciona para N=0 también: PB->P1)
+        //  Flight A: Z=11.5 (Y=y0)  ->  Z=14   (Y=y0+1.8)   lado OESTE
+        //  Mid landing: Z=14-15.5, Y=y0+1.8
+        //  Flight B: Z=14   (Y=y0+1.8) -> Z=11.5 (Y=y0+3.6) lado ESTE
+        //  Ambos flights viven en Z 11.5-15.5, apilados verticalmente piso a piso.
+        //  Cero choque entre tramos consecutivos.
         // ============================================================
         static void BuildEmergencyFlight(Transform parent, int floor, Material matRed, int layer)
         {
@@ -135,7 +143,7 @@ namespace FICCT.Building.EditorTools
             float yHalf = y0 + 1.8f;
             float y1    = y0 + GameConstants.FloorHeight;
 
-            // Flight A: sube de Z=11.5 a Z=14 (Y y0 -> yHalf), lado izquierdo (X 65-66.1)
+            // Flight A (oeste)
             Vector3 aBot = new Vector3(ESW_WALL_X + ESW_FLIGHT_W * 0.5f, y0,    ESW_DOOR_Z1);
             Vector3 aTop = new Vector3(ESW_WALL_X + ESW_FLIGHT_W * 0.5f, yHalf, ESW_MIDZ_0);
             CreateRampFlight(parent, aBot, aTop, ESW_FLIGHT_W, matRed, layer, "FlightA");
@@ -147,14 +155,13 @@ namespace FICCT.Building.EditorTools
                 new Vector3(ESW_WIDTH, ESW_PLAT_T, ESW_MIDZ_1 - ESW_MIDZ_0),
                 matRed, layer);
 
-            // Flight B: sube de Z=14 a Z=11.5 (Y yHalf -> y1), lado derecho (X 66.3-67.4)
+            // Flight B (este)
             Vector3 bBot = new Vector3(ESW_OUTER_X - ESW_FLIGHT_W * 0.5f, yHalf, ESW_MIDZ_0);
             Vector3 bTop = new Vector3(ESW_OUTER_X - ESW_FLIGHT_W * 0.5f, y1,    ESW_DOOR_Z1);
             CreateRampFlight(parent, bBot, bTop, ESW_FLIGHT_W, matRed, layer, "FlightB");
 
-            // Baranda oeste del flight A (sloped)
+            // Barandas exteriores de los flights (no bloquean el paso)
             CreateSlopedRail(parent, aBot, aTop, -ESW_FLIGHT_W * 0.5f, matRed, layer, "RailA_W");
-            // Baranda este del flight B (sloped)
             CreateSlopedRail(parent, bBot, bTop, +ESW_FLIGHT_W * 0.5f, matRed, layer, "RailB_E");
 
             // Baranda norte del mid landing
@@ -174,44 +181,17 @@ namespace FICCT.Building.EditorTools
         }
 
         // ============================================================
-        //  Escalerilla vertical P1 -> suelo
+        //  Peldaño de salida al patio (PB, al pie del Flight A del floor 0)
         // ============================================================
-static void BuildEmergencyGroundDescent(Transform parent, Material matRed, int layer)
-{
-    float yP1    = GameConstants.FloorY(1);   // 3.6
-    float yMid   = yP1 - 1.8f;                // 1.8
-    float yFloor = -0.05f;
-
-    // Flight A: desde P1 (Z=8.5) hacia el SUR (Z=5.5), bajando 1.8m
-    Vector3 aTop = new Vector3(ESW_WALL_X  + ESW_FLIGHT_W * 0.5f, yP1,  ESW_DOOR_Z0);
-    Vector3 aBot = new Vector3(ESW_WALL_X  + ESW_FLIGHT_W * 0.5f, yMid, ESW_DOOR_Z0 - 3f);
-    CreateRampFlight(parent, aBot, aTop, ESW_FLIGHT_W, matRed, layer, "GroundFlightA");
-
-    // Mid landing
-    CreateBox(parent, "Ground_Mid_Landing",
-        new Vector3((ESW_WALL_X + ESW_OUTER_X) * 0.5f, yMid - ESW_PLAT_T * 0.5f, ESW_DOOR_Z0 - 3.75f),
-        new Vector3(ESW_WIDTH, ESW_PLAT_T, 1.5f), matRed, layer);
-
-    // Flight B: del mid landing (Z=5.5) hacia el NORTE (Z=8.5), bajando otros 1.8m
-    Vector3 bTop = new Vector3(ESW_OUTER_X - ESW_FLIGHT_W * 0.5f, yMid,   ESW_DOOR_Z0 - 3f);
-    Vector3 bBot = new Vector3(ESW_OUTER_X - ESW_FLIGHT_W * 0.5f, yFloor, ESW_DOOR_Z0);
-    CreateRampFlight(parent, bBot, bTop, ESW_FLIGHT_W, matRed, layer, "GroundFlightB");
-
-    // Plataforma de salida al patio
-    CreateBox(parent, "Ground_Bottom_Platform",
-        new Vector3(66.2f, -0.02f, ESW_DOOR_Z0 + 1f),
-        new Vector3(2.4f, 0.06f, 2f), matRed, layer);
-
-    // Barandas
-    CreateSlopedRail(parent, aTop, aBot, -ESW_FLIGHT_W * 0.5f, matRed, layer, "Rail_GA_W");
-    CreateSlopedRail(parent, bTop, bBot, +ESW_FLIGHT_W * 0.5f, matRed, layer, "Rail_GB_E");
-    CreateBox(parent, "Rail_GL_Top",
-        new Vector3((ESW_WALL_X + ESW_OUTER_X) * 0.5f, yMid + ESW_RAIL_H, ESW_DOOR_Z0 - 4.5f),
-        new Vector3(ESW_WIDTH, ESW_RAIL_T, ESW_RAIL_T), matRed, layer);
-    CreateBox(parent, "Rail_GL_Mid",
-        new Vector3((ESW_WALL_X + ESW_OUTER_X) * 0.5f, yMid + ESW_RAIL_H * 0.5f, ESW_DOOR_Z0 - 4.5f),
-        new Vector3(ESW_WIDTH, ESW_RAIL_T, ESW_RAIL_T), matRed, layer);
-}
+        static void BuildEmergencyExitStep(Transform parent, Material matRed, int layer)
+        {
+            // El Flight A del floor 0 termina en (X_west, Y=0, Z=11.5).
+            // Añadimos una placa rasa al sur, flush con el patio, para transición limpia.
+            CreateBox(parent, "Exit_Step",
+                new Vector3((ESW_WALL_X + ESW_OUTER_X) * 0.5f, 0.02f, ESW_DOOR_Z1 - 0.75f),
+                new Vector3(ESW_WIDTH, 0.04f, 1.5f),
+                matRed, layer);
+        }
 
         // ============================================================
         //  Helpers
