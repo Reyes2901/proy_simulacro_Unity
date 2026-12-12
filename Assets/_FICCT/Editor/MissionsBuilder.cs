@@ -19,8 +19,8 @@ namespace FICCT.EditorTools
             (4, 44f, 16f, "P4_Lab_N3"),
         };
 
-        [MenuItem("Tools/FICCT/Create Missions (T6.1)")]
-        public static void CreateTrapped()
+        [MenuItem("Tools/FICCT/Create Missions (T6.1 + T6.2)")]
+        public static void CreateMissions()
         {
             if (Application.isPlaying) { Debug.LogError("Detén Play Mode primero."); return; }
 
@@ -41,9 +41,7 @@ namespace FICCT.EditorTools
             int created = 0;
 
             if (npcPrefab == null)
-            {
-                Debug.LogError($"No existe {NpcPrefabPath}. Crea el prefab NPC primero.");
-            }
+                Debug.LogError($"No existe {NpcPrefabPath}.");
             else
             {
                 int layer = LayerMask.NameToLayer("NPC");
@@ -61,25 +59,66 @@ namespace FICCT.EditorTools
                 }
             }
 
-            // Ajustes de GameManager
+            // Pulsador de alarma (P2, pared sur del pasillo)
+            var oldPull = gameplay.transform.Find("AlarmPullStation");
+            if (oldPull != null) Object.DestroyImmediate(oldPull.gameObject);
+
+            int interactable = FxAssetUtil.LayerOrDefault("Interactable");
+            var pullGO = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pullGO.name = "AlarmPullStation";
+            Undo.RegisterCreatedObjectUndo(pullGO, "Create AlarmPullStation");
+            pullGO.transform.SetParent(gameplay.transform, false);
+            pullGO.transform.position = new Vector3(31.5f, GameConstants.FloorY(2) + 1.3f, 8.42f);
+            pullGO.transform.localScale = new Vector3(0.22f, 0.28f, 0.08f);
+            pullGO.layer = interactable;
+
+            var red = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = new Color(0.9f, 0.05f, 0.05f) };
+            red.SetColor("_BaseColor", new Color(0.9f, 0.05f, 0.05f));
+            var rend = pullGO.GetComponent<Renderer>();
+            rend.sharedMaterial = red;
+
+            var col = pullGO.GetComponent<BoxCollider>();
+            col.size = new Vector3(1.6f, 1.4f, 4f);
+            col.isTrigger = true;   // FIX: evita bloquear al jugador
+
+            var pull = pullGO.AddComponent<AlarmPullStation>();
+            FxAssetUtil.SetRef(pull, "visual", rend);
+
+            // Misión cerrar puerta (puerta del aula 2-S2)
+            var oldDoorM = managers.transform.Find("CloseDoorMission");
+            if (oldDoorM != null) Object.DestroyImmediate(oldDoorM.gameObject);
+
+            var door = FindNearestDoor(new Vector3(36f, GameConstants.FloorY(2), 8.25f));
+            if (door != null)
+            {
+                var dmGO = new GameObject("CloseDoorMission");
+                Undo.RegisterCreatedObjectUndo(dmGO, "Create CloseDoorMission");
+                dmGO.transform.SetParent(managers.transform, false);
+                var dm = dmGO.AddComponent<CloseDoorMission>();
+                FxAssetUtil.SetRef(dm, "door", door);
+                Debug.Log($"CloseDoorMission usa '{door.name}'.");
+            }
+            else Debug.LogWarning("No hay Door cerca del aula 2-S2.");
+
+            // Ajustes GameManager
             var gm = Object.FindAnyObjectByType<GameManager>();
             if (gm != null)
             {
                 SetFloat(gm, "preAlarmTime", 60f);
                 SetInt(gm, "minRescuesForSuccess", 3);
                 SetInt(gm, "totalRescuables", Mathf.Max(created, 4));
+                SetInt(gm, "missionsTotal", door != null ? 3 : 2);
             }
-            else Debug.LogWarning("No hay GameManager: ejecuta Tools > FICCT > Create Game Flow.");
 
             Selection.activeGameObject = trappedRoot.gameObject;
-            Debug.Log($"Misiones T6.1: MissionManager + {created} personas atrapadas. preAlarmTime=60s.");
+            Debug.Log($"T6.1+T6.2: {created} atrapados, pulsador, MissionManager" +
+                      $"{(door != null ? ", CloseDoorMission" : "")}. preAlarmTime=60s.");
         }
 
         static Vector3 SnapToFloor(int floor, float x, float z)
         {
             var p = new Vector3(x, GameConstants.FloorY(floor) + 0.05f, z);
             if (NavMesh.SamplePosition(p, out NavMeshHit hit, 1.5f, NavMesh.AllAreas)) return hit.position;
-            Debug.LogWarning($"Sin NavMesh cerca de ({x},{z}) piso {floor}: ejecuta Tools > FICCT > Fix NavMesh.");
             return p;
         }
 
@@ -88,20 +127,27 @@ namespace FICCT.EditorTools
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
         }
 
+        static Door FindNearestDoor(Vector3 point)
+        {
+            Door best = null; float bestD = 3f;
+            foreach (var d in Object.FindObjectsByType<Door>(FindObjectsSortMode.None))
+            {
+                float dist = Vector3.Distance(d.transform.position, point);
+                if (dist < bestD) { bestD = dist; best = d; }
+            }
+            return best;
+        }
+
         static void SetFloat(Object target, string field, float value)
         {
-            var so = new SerializedObject(target);
-            var p = so.FindProperty(field);
-            if (p == null) { Debug.LogWarning($"Campo '{field}' no existe."); return; }
-            p.floatValue = value; so.ApplyModifiedProperties();
+            var so = new SerializedObject(target); var p = so.FindProperty(field);
+            if (p == null) return; p.floatValue = value; so.ApplyModifiedProperties();
         }
 
         static void SetInt(Object target, string field, int value)
         {
-            var so = new SerializedObject(target);
-            var p = so.FindProperty(field);
-            if (p == null) { Debug.LogWarning($"Campo '{field}' no existe."); return; }
-            p.intValue = value; so.ApplyModifiedProperties();
+            var so = new SerializedObject(target); var p = so.FindProperty(field);
+            if (p == null) return; p.intValue = value; so.ApplyModifiedProperties();
         }
     }
 }
