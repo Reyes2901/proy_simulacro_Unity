@@ -13,12 +13,12 @@ namespace FICCT.NPC
         [Header("Perfiles")]
         [SerializeField] List<NpcProfile> profiles = new List<NpcProfile>();
 
-        [Header("Distribucion por piso")]
-        [SerializeField] int countPB = 3;
-        [SerializeField] int countP1 = 5;
+        [Header("Distribucion por piso (10 en P4 = laboratorios donde inicia el fuego)")]
+        [SerializeField] int countPB = 2;
+        [SerializeField] int countP1 = 4;
         [SerializeField] int countP2 = 5;
         [SerializeField] int countP3 = 5;
-        [SerializeField] int countP4 = 8;
+        [SerializeField] int countP4 = 10;
 
         [Header("Colores")]
         [SerializeField] List<Color> colors = new List<Color>
@@ -35,13 +35,12 @@ namespace FICCT.NPC
         void Start()
         {
             var tri = NavMesh.CalculateTriangulation();
-            int verts = (tri.vertices == null) ? 0 : tri.vertices.Length;
-            Debug.Log($"[NpcSpawner] NavMesh: {verts} vértices triangulados.");
+            int verts = tri.vertices == null ? 0 : tri.vertices.Length;
+            Debug.Log($"[NpcSpawner] NavMesh: {verts} vertices.");
 
             if (verts < 3)
             {
-                Debug.LogError("[NpcSpawner] ✗ NO hay NavMesh en la escena. " +
-                    "Ejecuta: Tools > FICCT > Full Rebuild (all). NPCs NO serán spawneados.");
+                Debug.LogError("[NpcSpawner] NO hay NavMesh. Ejecuta Tools > FICCT > Diagnose NavMesh.");
                 return;
             }
 
@@ -49,8 +48,6 @@ namespace FICCT.NPC
             {
                 var loaded = Resources.LoadAll<NpcProfile>("NpcProfiles");
                 if (loaded != null) profiles.AddRange(loaded);
-                if (profiles.Count == 0)
-                    Debug.LogWarning("[NpcSpawner] No hay perfiles en Resources/NpcProfiles.");
             }
 
             SpawnAll();
@@ -63,6 +60,11 @@ namespace FICCT.NPC
             _spawned.Clear();
             if (npcPrefab == null) { Debug.LogError("[NpcSpawner] Falta npcPrefab."); return; }
 
+            // Tipo de agente del prefab (usualmente 0 = Humanoid)
+            int agentTypeId = 0;
+            var prefabAgent = npcPrefab.GetComponent<NavMeshAgent>();
+            if (prefabAgent != null) agentTypeId = prefabAgent.agentTypeID;
+
             var markers = Object.FindObjectsByType<RoomMarker>(FindObjectsSortMode.None);
             var byFloor = new Dictionary<int, List<RoomMarker>>();
             foreach (var m in markers)
@@ -71,36 +73,39 @@ namespace FICCT.NPC
                 list.Add(m);
             }
 
-            SpawnOnFloor(0, countPB, byFloor);
-            SpawnOnFloor(1, countP1, byFloor);
-            SpawnOnFloor(2, countP2, byFloor);
-            SpawnOnFloor(3, countP3, byFloor);
-            SpawnOnFloor(4, countP4, byFloor);
+            SpawnOnFloor(0, countPB, byFloor, agentTypeId);
+            SpawnOnFloor(1, countP1, byFloor, agentTypeId);
+            SpawnOnFloor(2, countP2, byFloor, agentTypeId);
+            SpawnOnFloor(3, countP3, byFloor, agentTypeId);
+            SpawnOnFloor(4, countP4, byFloor, agentTypeId);
 
-            Debug.Log($"[NpcSpawner] Total: {_spawned.Count} NPCs spawneados.");
+            int total = countPB + countP1 + countP2 + countP3 + countP4;
+            Debug.Log($"[NpcSpawner] Total: {_spawned.Count}/{total} NPCs spawneados.");
             EnsureDisoriented(2);
         }
 
-        void SpawnOnFloor(int floor, int count, Dictionary<int, List<RoomMarker>> byFloor)
+        void SpawnOnFloor(int floor, int count, Dictionary<int, List<RoomMarker>> byFloor, int agentTypeId)
         {
             if (!byFloor.TryGetValue(floor, out var list) || list.Count == 0)
             { Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin RoomMarkers."); return; }
 
             var pool = new List<RoomMarker>(list);
-            for (int i = pool.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (pool[i], pool[j]) = (pool[j], pool[i]); }
+            for (int i = pool.Count - 1; i > 0; i--)
+            { int j = Random.Range(0, i + 1); (pool[i], pool[j]) = (pool[j], pool[i]); }
 
             float floorY = floor * 3.6f;
-            int spawned = 0;
+            int spawned = 0, failed = 0;
 
             for (int i = 0; i < count; i++)
             {
                 var marker = pool[i % pool.Count];
                 Vector3 pos = marker.inside != null ? marker.inside.position : marker.transform.position;
 
-                if (!TrySampleNavMesh(pos, floorY, out Vector3 spawnPos))
+                if (!TrySampleNavMesh(pos, floorY, out Vector3 spawnPos, agentTypeId))
                 {
-                    Debug.LogWarning($"[NpcSpawner] Piso {floor}: saltando NPC (sin NavMesh cerca de X={pos.x:F1} Z={pos.z:F1}).");
-                    continue;  // NO forzar
+                    failed++;
+                    Debug.LogWarning($"[NpcSpawner] Piso {floor}: sin NavMesh valido cerca de X={pos.x:F1} Z={pos.z:F1}.");
+                    continue;
                 }
 
                 var npc = Instantiate(npcPrefab, spawnPos, Quaternion.identity);
@@ -108,7 +113,18 @@ namespace FICCT.NPC
                 npc.transform.SetParent(transform);
 
                 var agent = npc.GetComponent<NavMeshAgent>();
-                if (agent != null) agent.Warp(spawnPos);
+                if (agent != null)
+                {
+                    agent.enabled = true;
+                    bool warped = agent.Warp(spawnPos);
+                    if (!warped || !agent.isOnNavMesh)
+                    {
+                        Debug.LogWarning($"[NpcSpawner] NPC_{floor}_{i}: Warp fallo. Destruyendo (en {spawnPos}).");
+                        Destroy(npc);
+                        failed++;
+                        continue;
+                    }
+                }
 
                 var controller = npc.GetComponent<NpcController>();
                 if (controller != null && profiles.Count > 0)
@@ -118,21 +134,30 @@ namespace FICCT.NPC
                 _spawned.Add(npc);
                 spawned++;
             }
-            Debug.Log($"[NpcSpawner] Piso {floor}: {spawned}/{count} spawneados.");
+            Debug.Log($"[NpcSpawner] Piso {floor}: {spawned}/{count} spawneados{(failed > 0 ? $" ({failed} fallidos)" : "")}.");
         }
 
-        bool TrySampleNavMesh(Vector3 origin, float expectedY, out Vector3 result)
+        bool TrySampleNavMesh(Vector3 origin, float expectedY, out Vector3 result, int agentTypeId)
         {
-            float[] yOffsets = { 0.1f, 0.5f, 1.0f, 2.0f };
-            float[] radii    = { 1.5f, 2.5f, 4f, 6f };
-            foreach (var yOff in yOffsets)
+            var filter = new NavMeshQueryFilter
+            {
+                agentTypeID = agentTypeId,
+                areaMask = NavMesh.AllAreas
+            };
+
+            float[] yOffsets = { 0f, 0.2f, 0.5f, 1.0f };
+            float[] radii    = { 0.3f, 0.6f, 1.0f, 1.5f, 2.5f };
+            foreach (float yOff in yOffsets)
             {
                 var probe = new Vector3(origin.x, expectedY + yOff, origin.z);
-                foreach (var r in radii)
+                foreach (float r in radii)
                 {
-                    if (NavMesh.SamplePosition(probe, out var hit, r, NavMesh.AllAreas)
-                        && Mathf.Abs(hit.position.y - expectedY) <= 0.6f)
-                    { result = hit.position; return true; }
+                    if (NavMesh.SamplePosition(probe, out NavMeshHit hit, r, filter)
+                        && Mathf.Abs(hit.position.y - expectedY) <= 0.5f)
+                    {
+                        result = hit.position;
+                        return true;
+                    }
                 }
             }
             result = Vector3.zero;

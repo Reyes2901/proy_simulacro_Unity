@@ -84,10 +84,13 @@ namespace FICCT.Missions
             {
                 if (mb == this || mb is NpcNavMeshPlacer) continue;
 
-                // FIX: eliminar otras IInteractable para que GetComponentInParent<IInteractable>
-                // devuelva SOLO a este TrappedPerson (DisorientedBehaviour viene en el prefab).
-                if (mb is IInteractable) { mb.enabled = false; Destroy(mb); continue; }
-
+                if (mb is IInteractable)
+                {
+                    mb.enabled = false;
+                    if (Application.isPlaying) Destroy(mb);
+                    else DestroyImmediate(mb);
+                    continue;
+                }
                 mb.StopAllCoroutines();
                 mb.enabled = false;
             }
@@ -132,6 +135,7 @@ namespace FICCT.Missions
         // =====================================================
         public void Interact(GameObject who)
         {
+            Debug.Log($"[TrappedPerson] '{name}' Interact() llamado por {(who != null ? who.name : "null")}");
             if (State != TrappedState.Trapped) return;
 
             var fpc = who != null ? who.GetComponentInParent<FirstPersonController>() : null;
@@ -224,28 +228,33 @@ namespace FICCT.Missions
         //  Cartel "¡Ayuda!" + baliza de luz
         // =====================================================
         void BuildLabel()
-        {
-            var go = new GameObject($"HelpLabel_{name}");
-            go.transform.position = homePos + Vector3.up * 1.8f;
-            labelT = go.transform;
+{
+    // Cartel grande "¡AYUDA!" flotante (visible desde lejos)
+    var go = new GameObject($"HelpLabel_{name}");
+    go.transform.position = homePos + Vector3.up * 2.4f;
+    labelT = go.transform;
 
-            var tmp = go.AddComponent<TextMeshPro>();
-            tmp.text = helpText;
-            tmp.fontSize = 3f;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = helpColor;
-            tmp.rectTransform.sizeDelta = new Vector2(4f, 1f);
+    var tmp = go.AddComponent<TextMeshPro>();
+    tmp.text = "¡AYUDA!";
+    tmp.fontSize = 6f;                              // ← mucho más grande
+    tmp.fontStyle = FontStyles.Bold;
+    tmp.alignment = TextAlignmentOptions.Center;
+    tmp.color = new Color(1f, 0.9f, 0.1f);          // ← amarillo brillante
+    tmp.rectTransform.sizeDelta = new Vector2(6f, 1.5f);
+    tmp.outlineWidth = 0.3f;
+    tmp.outlineColor = Color.black;
 
-            var lightGO = new GameObject("Beacon");
-            lightGO.transform.SetParent(go.transform, false);
-            lightGO.transform.localPosition = new Vector3(0f, -0.6f, 0f);
-            beacon = lightGO.AddComponent<Light>();
-            beacon.type = LightType.Point;
-            beacon.color = helpColor;
-            beacon.range = 5f;
-            beacon.intensity = 2f;
-            beacon.shadows = LightShadows.None;
-        }
+    // Baliza de luz pulsante (rango muy grande para ver desde otras aulas)
+    var lightGO = new GameObject("Beacon");
+    lightGO.transform.SetParent(go.transform, false);
+    lightGO.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+    beacon = lightGO.AddComponent<Light>();
+    beacon.type = LightType.Point;
+    beacon.color = new Color(1f, 0.9f, 0.1f);
+    beacon.range = 18f;                             // ← antes 5, ahora 18
+    beacon.intensity = 4f;                          // ← antes 2, ahora 4
+    beacon.shadows = LightShadows.None;
+}
 
         void HideLabel()
         {

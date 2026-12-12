@@ -105,6 +105,7 @@ namespace FICCT.Building.EditorTools
             BuildMainStair(floorRoot.transform, floor, matSlab, matRailing, layer);
             BuildElevator (floorRoot.transform, floor, matElevator, matElevatorDoor, layer);
             BuildProps    (floorRoot.transform, floor, layer);
+                BuildEmergencyStairs(floorRoot.transform, floor, layer);
             BuildStairSafetyRails(floorRoot.transform, floor, layer);
         }
 
@@ -225,8 +226,7 @@ namespace FICCT.Building.EditorTools
         //  X=0 (tu Norte):      Wall_Oeste — Z 0-20  (cara ancha, entrada)
         //  X=65 (tu Sur):       Wall_Este  — Z 0-20  (cara ancha)
         // ============================================================
-static void BuildExteriorWalls(Transform parent, int floor, float baseY,
-                               Material matWall, Material matGlass, Material matRailing, int layer)
+static void BuildExteriorWalls(Transform parent, int floor, float baseY, Material matWall, Material matGlass, Material matRailing, int layer)
 {
     float len = BuildingLayout.Length, wid = BuildingLayout.Width;
     float h = GameConstants.WallHeight, t = GameConstants.WallThickness;
@@ -237,37 +237,77 @@ static void BuildExteriorWalls(Transform parent, int floor, float baseY,
     var westOpenings  = MakeWindowOpenings(wid, winW, winH, winSill, winSpacing, winMargin);
     var eastOpenings  = MakeWindowOpenings(wid, winW, winH, winSill, winSpacing, winMargin);
 
+    // ============================================
+    //  OPENINGS ESPECIALES (antes de cualquier return)
+    // ============================================
+
+    // OESTE (X=0): entrada principal en PB
     if (floor == 0)
     {
-        // Entrada principal en X=0 (oeste), Z 2.5-10.5
         westOpenings.Clear();
         westOpenings.Add(new Opening { position = 6.5f, width = 8f, height = 3.3f, thresholdHeight = 0f });
-        // Salida al fondo en X=65 (este), Z 0-3
+    }
+
+    // ESTE (X=65): puerta a escalera de emergencia en P1-P4
+    if (floor >= 1)
+    {
+        // Eliminar ventanas que se solapen con Z 8-12
+        eastOpenings.RemoveAll(o => (o.position + o.width * 0.5f) > 8f && (o.position - o.width * 0.5f) < 12f);
+        // Apertura 3m en Z 8.5-11.5, alto 2.4m — acceso a escalera exterior
+        eastOpenings.Add(new Opening { position = 10f, width = 3f, height = 2.4f, thresholdHeight = 0f });
+    }
+    else
+    {
+        // PB: salida trasera de emergencia en Z 0-3
         eastOpenings.RemoveAll(o => o.position < 4f);
         eastOpenings.Add(new Opening { position = 1.5f, width = 3f, height = 2.5f, thresholdHeight = 0f });
-        // ⚠️ NO se crea Wall_Sur (Z=0) en PB → corredor abierto al patio.
-        //    Las columnas las coloca Ground.cs.
-        CreateWall(parent, new Vector3(0, 0, wid), new Vector3(len, 0, wid), baseY, h, t, northOpenings, "Wall_Norte", matWall, matGlass, layer);
-        CreateWall(parent, new Vector3(0, 0, 0),   new Vector3(0, 0, wid),   baseY, h, t, westOpenings,  "Wall_Oeste", matWall, matGlass, layer, addGlass: false);
-        CreateWall(parent, new Vector3(len, 0, 0), new Vector3(len, 0, wid), baseY, h, t, eastOpenings,  "Wall_Este",  matWall, matGlass, layer, addGlass: false);
-        return;
     }
 
+    // SUR (Z=0): P1 balcón ocupa X 0-8 → sin muro ahí
+    if (floor == 1)
+        southOpenings = southOpenings.FindAll(o => o.position >= 8f);
+
+    // NORTE (Z=20): P1 balcón ocupa X 0-8 → sin muro ahí
+    if (floor == 1)
+        northOpenings = northOpenings.FindAll(o => o.position >= 8f);
+
+    // ============================================
+    //  CREAR LOS 4 MUROS (sin return temprano)
+    // ============================================
+
+    // SUR (Z=0)
+    if (floor == 0)
+    {
+        // PB: sin pared sur (corredor abierto al patio)
+    }
+    else if (floor == 1)
+    {
+        CreateWall(parent, new Vector3(8, 0, 0), new Vector3(len, 0, 0), baseY, h, t,
+            southOpenings, "Wall_Sur", matWall, matGlass, layer);
+    }
+    else
+    {
+        CreateWall(parent, new Vector3(0, 0, 0), new Vector3(len, 0, 0), baseY, h, t,
+            southOpenings, "Wall_Sur", matWall, matGlass, layer);
+    }
+
+    // NORTE (Z=wid)
     if (floor == 1)
     {
-        // P1: balcón abierto en X 0-8. Muros sur/norte arrancan en X=8. X=0 no existe.
-        southOpenings = southOpenings.FindAll(o => o.position >= 8f);
-        northOpenings = northOpenings.FindAll(o => o.position >= 8f);
-        CreateWall(parent, new Vector3(8, 0, 0),   new Vector3(len, 0, 0),   baseY, h, t, southOpenings, "Wall_Sur",   matWall, matGlass, layer);
-        CreateWall(parent, new Vector3(8, 0, wid), new Vector3(len, 0, wid), baseY, h, t, northOpenings, "Wall_Norte", matWall, matGlass, layer);
-        CreateWall(parent, new Vector3(len, 0, 0), new Vector3(len, 0, wid), baseY, h, t, eastOpenings,  "Wall_Este",  matWall, matGlass, layer);
-        return;
+        CreateWall(parent, new Vector3(8, 0, wid), new Vector3(len, 0, wid), baseY, h, t,
+            northOpenings, "Wall_Norte", matWall, matGlass, layer);
+    }
+    else
+    {
+        CreateWall(parent, new Vector3(0, 0, wid), new Vector3(len, 0, wid), baseY, h, t,
+            northOpenings, "Wall_Norte", matWall, matGlass, layer);
     }
 
-    CreateWall(parent, new Vector3(0, 0, 0),   new Vector3(len, 0, 0),   baseY, h, t, southOpenings, "Wall_Sur",   matWall, matGlass, layer);
-    CreateWall(parent, new Vector3(0, 0, wid), new Vector3(len, 0, wid), baseY, h, t, northOpenings, "Wall_Norte", matWall, matGlass, layer);
-    CreateWall(parent, new Vector3(0, 0, 0),   new Vector3(0, 0, wid),   baseY, h, t, westOpenings,  "Wall_Oeste", matWall, matGlass, layer);
-    CreateWall(parent, new Vector3(len, 0, 0), new Vector3(len, 0, wid), baseY, h, t, eastOpenings,  "Wall_Este",  matWall, matGlass, layer);
+    // OESTE (X=0) y ESTE (X=len) — siempre completos
+    CreateWall(parent, new Vector3(0, 0, 0), new Vector3(0, 0, wid), baseY, h, t,
+    westOpenings, "Wall_Oeste", matWall, null, layer, addGlass: false);
+    CreateWall(parent, new Vector3(len, 0, 0), new Vector3(len, 0, wid), baseY, h, t,
+    eastOpenings, "Wall_Este", matWall, null, layer, addGlass: false);
 }
 
         internal struct Opening

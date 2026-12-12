@@ -10,26 +10,22 @@ namespace FICCT.NPC
     [RequireComponent(typeof(NavMeshAgent))]
     public class NpcRoutine : MonoBehaviour
     {
-        [Header("Configuracion")]
         [SerializeField] RoutineType routineType = RoutineType.Walker;
-
-        [Header("Tiempos")]
         [SerializeField] float walkMinWait = 2f;
         [SerializeField] float walkMaxWait = 6f;
         [SerializeField] float insideMinWait = 5f;
         [SerializeField] float insideMaxWait = 15f;
-
-        [Header("Limites")]
         [SerializeField] int maxNpcPerRoom = 3;
 
         NpcController _controller;
         NavMeshAgent _agent;
         RoomMarker _currentReservation;
-
         readonly List<RoomMarker> _floorRooms = new List<RoomMarker>();
         Coroutine _routineCoroutine;
         bool _routineStarted;
         float _lastRetry;
+
+        bool AgentReady => _agent != null && _agent.enabled && _agent.isOnNavMesh;
 
         public void SetProfile(NpcProfile profile)
         {
@@ -58,19 +54,17 @@ namespace FICCT.NPC
         void Start()
         {
             CacheFloorRooms();
-            if (_controller.CurrentState == NpcController.NpcState.Routine)
-                BeginRoutine();
+            if (_controller.CurrentState == NpcController.NpcState.Routine) BeginRoutine();
         }
 
         void Update()
         {
-            // Reintento defensivo: si el Start de NpcController se ejecuto antes que el nuestro,
-            // BeginRoutine pudo fallar por rooms no cacheados. Reintentamos periodicamente.
             if (_controller.CurrentState == NpcController.NpcState.Routine && !_routineStarted)
             {
                 if (Time.time - _lastRetry > 0.3f)
                 {
                     _lastRetry = Time.time;
+                    if (!AgentReady) return;
                     BeginRoutine();
                 }
             }
@@ -94,12 +88,11 @@ namespace FICCT.NPC
         void BeginRoutine()
         {
             if (_routineStarted) return;
+            if (!AgentReady) return;
             if (_floorRooms.Count == 0) CacheFloorRooms();
-            if (_floorRooms.Count == 0) return;   // reintenta en Update
+            if (_floorRooms.Count == 0) return;
 
             _routineStarted = true;
-            Debug.Log($"[NpcRoutine] {name}: rutina {routineType} iniciada (piso {Mathf.RoundToInt(transform.position.y / 3.6f)}, {_floorRooms.Count} rooms).");
-
             if (routineType == RoutineType.Stationary) return;
             if (_routineCoroutine != null) StopCoroutine(_routineCoroutine);
             _routineCoroutine = StartCoroutine(RoutineLoop());
@@ -114,7 +107,7 @@ namespace FICCT.NPC
         IEnumerator RoutineLoop()
         {
             yield return new WaitForSeconds(Random.Range(0.5f, 2f));
-            while (_controller.CurrentState == NpcController.NpcState.Routine)
+            while (_controller.CurrentState == NpcController.NpcState.Routine && AgentReady)
             {
                 if (routineType == RoutineType.Walker) yield return WalkerCycle();
                 else if (routineType == RoutineType.Pacer) yield return PacerCycle();
@@ -128,7 +121,7 @@ namespace FICCT.NPC
             if (target == null) { yield return new WaitForSeconds(3f); yield break; }
             ReserveRoom(target);
             yield return MoveTo(target.door, 1.5f);
-            if (target.inside != null)
+            if (target.inside != null && AgentReady)
             {
                 yield return MoveTo(target.inside, 1f);
                 yield return new WaitForSeconds(Random.Range(insideMinWait, insideMaxWait));
@@ -150,8 +143,9 @@ namespace FICCT.NPC
 
         IEnumerator MoveTo(Transform target, float stop)
         {
-            if (target == null) yield break;
+            if (target == null || !AgentReady) yield break;
             if (!NavMesh.SamplePosition(target.position, out var hit, 2f, NavMesh.AllAreas)) yield break;
+
             _agent.isStopped = false;
             _agent.stoppingDistance = stop;
             _agent.SetDestination(hit.position);
@@ -159,6 +153,7 @@ namespace FICCT.NPC
             float t = 0f;
             while (t < 20f)
             {
+                if (!AgentReady) yield break;
                 if (!_agent.pathPending && _agent.remainingDistance <= _agent.stoppingDistance + 0.1f) yield break;
                 if (_controller.CurrentState != NpcController.NpcState.Routine) yield break;
                 t += Time.deltaTime;

@@ -61,6 +61,9 @@ namespace FICCT.EditorTools
                     created++;
                 }
             }
+            Debug.Log($"TrappedPeople creadas. Verificando layers…");
+            foreach (var trapped in Object.FindObjectsByType<TrappedPerson>(FindObjectsSortMode.None))
+            Debug.Log($"  - {trapped.name} layer={LayerMask.LayerToName(trapped.gameObject.layer)}");
 
             // ---------- Pulsador de alarma (P2, pared sur del pasillo, cerca del foco) ----------
             var oldPull = gameplay.transform.Find("AlarmPullStation");

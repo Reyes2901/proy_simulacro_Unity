@@ -1,10 +1,6 @@
 using UnityEngine;
 using UnityEditor;
 using FICCT.NPC;
-using FICCT.Core;
-using FICCT.Building;
-using FICCT.Building.EditorTools;
-
 
 namespace FICCT.EditorTools
 {
@@ -13,33 +9,26 @@ namespace FICCT.EditorTools
         const string PrefabPath = "Assets/_FICCT/Prefabs/Npc.prefab";
         const string MatPath    = "Assets/_FICCT/Materials/FICCT_NpcBase.mat";
 
-        [MenuItem("Tools/FICCT/Create Npc System")]
+        [MenuItem("Tools/FICCT/NPCs/Create Npc System")]
         public static void CreateNpcSystem()
         {
-            var envRoot = GameObject.Find("--- ENVIRONMENT ---");
-            if (envRoot == null)
-            {
-                Debug.LogError("[NpcBuilder] No existe '--- ENVIRONMENT ---'. Ejecuta primero Tools > FICCT > Build Building.");
-                return;
-            }
-
             var old = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             if (old != null) AssetDatabase.DeleteAsset(PrefabPath);
+
             var prefab = BuildPrefab();
             if (prefab == null) return;
 
-            // AUTO-BAKE NavMesh
             Debug.Log("[NpcBuilder] Horneando NavMesh automáticamente...");
             NavMeshSetup.BuildNavMesh();
 
             var tri = UnityEngine.AI.NavMesh.CalculateTriangulation();
-            int verts = (tri.vertices == null) ? 0 : tri.vertices.Length;
+            int verts = tri.vertices == null ? 0 : tri.vertices.Length;
             if (verts < 3)
             {
-                Debug.LogError("[NpcBuilder] ✗ El NavMesh NO se generó (0 vértices). Revisa errores arriba.");
+                Debug.LogError("[NpcBuilder] NavMesh NO se generó (0 vértices).");
                 return;
             }
-            Debug.Log($"[NpcBuilder] ✓ NavMesh OK: {verts} vértices.");
+            Debug.Log($"[NpcBuilder] NavMesh OK: {verts} vértices.");
 
             var existingSpawner = Object.FindAnyObjectByType<NpcSpawner>();
             if (existingSpawner != null)
@@ -48,7 +37,7 @@ namespace FICCT.EditorTools
                 so2.FindProperty("npcPrefab").objectReferenceValue = prefab;
                 so2.ApplyModifiedProperties();
                 Selection.activeGameObject = existingSpawner.gameObject;
-                Debug.Log("NpcSpawner actualizado con prefab y NavMesh re-horneado.");
+                Debug.Log("[NpcBuilder] Spawner actualizado con nuevo prefab.");
                 return;
             }
 
@@ -64,16 +53,7 @@ namespace FICCT.EditorTools
             so.FindProperty("npcPrefab").objectReferenceValue = prefab;
             so.ApplyModifiedProperties();
             Selection.activeGameObject = npcRoot;
-            Debug.Log("✓ NpcSpawner creado con NavMesh horneado.");
-        }
-
-        [MenuItem("Tools/FICCT/Full Rebuild (all)")]
-        public static void FullRebuild()
-        {
-            BuildingBuilder.CleanAllMenu();
-            BuildingBuilder.BuildBuilding();
-            CreateNpcSystem();
-            Debug.Log("✓ Full Rebuild: edificio + NavMesh + NPC system completos.");
+            Debug.Log("[NpcBuilder] Spawner creado con prefab completo.");
         }
 
         static GameObject BuildPrefab()
@@ -101,12 +81,16 @@ namespace FICCT.EditorTools
             var rb = root.AddComponent<Rigidbody>();
             rb.isKinematic = true; rb.useGravity = false;
 
+            // Agent
             var agent = root.AddComponent<UnityEngine.AI.NavMeshAgent>();
             agent.radius = 0.3f; agent.height = 1.8f; agent.speed = 2f;
             agent.stoppingDistance = 0.5f; agent.angularSpeed = 360f; agent.acceleration = 8f;
             agent.obstacleAvoidanceType = UnityEngine.AI.ObstacleAvoidanceType.HighQualityObstacleAvoidance;
             agent.baseOffset = 0f;
+            agent.agentTypeID = 0;   // Humanoid
+            agent.enabled = true;
 
+            // Body parts
             AddPrim(root, npcLayer, PrimitiveType.Capsule, "Body",
                 new Vector3(0f, 1.05f, 0f), new Vector3(0.35f, 0.35f, 0.35f), Quaternion.identity, mat);
             AddPrim(root, npcLayer, PrimitiveType.Sphere, "Head",
@@ -120,14 +104,17 @@ namespace FICCT.EditorTools
             AddPrim(root, npcLayer, PrimitiveType.Cylinder, "LegR",
                 new Vector3(0.1f, 0.35f, 0f), new Vector3(0.1f, 0.35f, 0.1f), Quaternion.identity, mat);
 
+            // Comportamiento (TODOS los componentes)
             root.AddComponent<NpcController>();
             root.AddComponent<NpcRoutine>();
             root.AddComponent<DisorientedBehaviour>();
+            root.AddComponent<NpcNavMeshPlacer>();   // ← ahora siempre presente
+            root.AddComponent<NpcReplanner>();       // ← ahora siempre presente
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             AssetDatabase.SaveAssets();
-            Debug.Log($"Npc.prefab creado en {PrefabPath}");
+            Debug.Log($"[NpcBuilder] Npc.prefab completo (Controller + Routine + Disoriented + NavMeshPlacer + Replanner) creado.");
             return prefab;
         }
 

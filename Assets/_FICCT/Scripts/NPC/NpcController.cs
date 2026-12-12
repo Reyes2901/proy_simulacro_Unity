@@ -30,10 +30,13 @@ namespace FICCT.NPC
         bool _hasAssembly;
         float _stuckTimer;
 
+        // ---- Helper ----
+        bool AgentReady => agent != null && agent.enabled && agent.isOnNavMesh;
+
         void Awake()
         {
             if (agent == null) agent = GetComponent<NavMeshAgent>();
-            if (agent != null) agent.speed = baseSpeed;
+            if (agent != null && agent.enabled) agent.speed = baseSpeed;
         }
 
         void OnEnable()
@@ -55,20 +58,27 @@ namespace FICCT.NPC
                 baseSpeed = profile.RollSpeed();
                 reactionDelayMin = profile.reactionDelayMin;
                 reactionDelayMax = profile.reactionDelayMax;
-                if (agent != null) agent.speed = baseSpeed;
+                if (AgentReady) agent.speed = baseSpeed;
                 var routine = GetComponent<NpcRoutine>();
                 if (routine != null) routine.SetProfile(profile);
             }
 
             var ap = Object.FindAnyObjectByType<AssemblyPoint>();
             if (ap != null) { Assembly = ap; _assemblyPos = ap.transform.position; _hasAssembly = true; }
-            else Debug.LogWarning($"[Npc] {name}: sin AssemblyPoint.");
 
-            if (CurrentState == NpcState.Idle) SetState(NpcState.Routine);
+            // No llamamos SetState(Routine) si el agent no esta listo.
+            // NpcNavMeshPlacer se encarga de colocarlo; en cuanto lo logra,
+            // dispara SetState(Routine) via NpcNavMeshPlacer.OnPlaced callback.
+            if (CurrentState == NpcState.Idle && AgentReady)
+                SetState(NpcState.Routine);
         }
 
         void Update()
         {
+            // Reintento: si estamos Idle y el agent ya esta listo (NpcNavMeshPlacer lo coloco), pasamos a Routine.
+            if (CurrentState == NpcState.Idle && AgentReady)
+                SetState(NpcState.Routine);
+
             if (CurrentState == NpcState.Evacuating) UpdateEvacuating();
         }
 
@@ -85,7 +95,7 @@ namespace FICCT.NPC
 
         void UpdateEvacuating()
         {
-            if (!_hasAssembly) return;
+            if (!_hasAssembly || !AgentReady) return;
             if (Assembly != null && Assembly.Contains(transform.position)) { SetState(NpcState.Saved); return; }
 
             if (agent.velocity.magnitude < 0.05f && !agent.pathPending)
@@ -114,13 +124,11 @@ namespace FICCT.NPC
                 case NpcState.Saved:
                 case NpcState.Trapped:
                 case NpcState.Disoriented:
-                    agent.isStopped = true;
-                    agent.ResetPath();
+                    if (AgentReady) { agent.isStopped = true; agent.ResetPath(); }
                     break;
                 case NpcState.Routine:
                 case NpcState.Idle:
-                    agent.isStopped = false;
-                    agent.speed = baseSpeed;
+                    if (AgentReady) { agent.isStopped = false; agent.speed = baseSpeed; }
                     break;
             }
         }
@@ -130,9 +138,9 @@ namespace FICCT.NPC
 
         IEnumerator EvacuateCoroutine()
         {
-            agent.isStopped = true;
             yield return new WaitForSeconds(Random.Range(reactionDelayMin, reactionDelayMax));
             if (CurrentState != NpcState.Evacuating) yield break;
+            if (!AgentReady) yield break;
             agent.isStopped = false;
             agent.speed = baseSpeed * evacuationSpeedMultiplier;
             if (_hasAssembly) agent.SetDestination(_assemblyPos);
@@ -140,6 +148,7 @@ namespace FICCT.NPC
 
         IEnumerator FollowCoroutine()
         {
+            if (!AgentReady) yield break;
             agent.isStopped = false;
             agent.speed = baseSpeed * 1.1f;
 
@@ -148,13 +157,13 @@ namespace FICCT.NPC
 
             while (CurrentState == NpcState.Following)
             {
-                if (Assembly != null && Assembly.Contains(transform.position))
-                { SetState(NpcState.Saved); yield break; }
+                if (!AgentReady) { yield return new WaitForSeconds(0.5f); continue; }
+                if (Assembly != null && Assembly.Contains(transform.position)) { SetState(NpcState.Saved); yield break; }
 
                 float dist = Vector3.Distance(transform.position, player.transform.position);
-                if (dist > 8f) { agent.isStopped = true; }
+                if (dist > 8f) agent.isStopped = true;
                 else if (dist > 2f) { agent.isStopped = false; agent.SetDestination(player.transform.position); }
-                else { agent.isStopped = true; }
+                else agent.isStopped = true;
 
                 yield return new WaitForSeconds(0.3f);
             }
@@ -163,6 +172,7 @@ namespace FICCT.NPC
         public void Replan()
         {
             if (!_hasAssembly || CurrentState != NpcState.Evacuating) return;
+            if (!AgentReady) return;
             if (NavMesh.SamplePosition(transform.position, out var hit, 3f, NavMesh.AllAreas))
                 if (Vector3.Distance(hit.position, transform.position) > 0.5f) agent.Warp(hit.position);
             agent.ResetPath();
