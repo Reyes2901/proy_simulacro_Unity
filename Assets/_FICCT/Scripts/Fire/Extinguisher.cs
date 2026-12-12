@@ -23,6 +23,10 @@ namespace FICCT.Fire
         [SerializeField] float tooBigHintInterval = 5f;
         [SerializeField] Vector3 heldLocalPosition = new Vector3(0.3f, -0.32f, 0.6f);
 
+        [Header("HUD provisional")]
+        [Tooltip("Desactivar cuando exista HudController.")]
+        [SerializeField] bool useDebugGUI = true;
+
         public bool IsEquipped { get; private set; }
         public bool IsSpraying { get; private set; }
         public float Charge { get; private set; }
@@ -186,6 +190,8 @@ namespace FICCT.Fire
         // =====================================================
         void OnGUI()
         {
+            if (!useDebugGUI) return;
+
             if (IsEquipped)
             {
                 GUI.Label(new Rect(10f, 34f, 300f, 24f), $"Extintor: {Mathf.CeilToInt(Charge)} / {Mathf.CeilToInt(maxCharge)}");
