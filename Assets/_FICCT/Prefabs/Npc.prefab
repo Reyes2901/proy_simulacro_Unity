@@ -466,6 +466,7 @@ GameObject:
   - component: {fileID: 8372781280873411038}
   - component: {fileID: 409319820221443383}
   - component: {fileID: 278907831432121316}
+  - component: {fileID: 8119650550615112333}
   m_Layer: 10
   m_Name: Npc
   m_TagString: Untagged
@@ -627,6 +628,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FICCT.NPC.NpcNavMeshPlacer
   maxSnapDistance: 2
+--- !u!114 &8119650550615112333
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7126139927785270956}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90e45320e3cae734d898af1c1b32d7dd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FICCT.NPC.NpcReplanner
 --- !u!1 &7843997770489769300
 GameObject:
   m_ObjectHideFlags: 0
