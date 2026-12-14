@@ -95,7 +95,8 @@ namespace FICCT.Fire
             wasLarge = Size == FireSize.Large;
             ApplyVisuals();
         }
-
+        public void AddIntensity(float delta) => intensity = Mathf.Clamp01(intensity + delta);
+        
         /// <summary>
         /// El extintor llama esto cada frame mientras rocía. Devuelve false si el fuego es Large
         /// (no se puede apagar) o ya está apagado.
