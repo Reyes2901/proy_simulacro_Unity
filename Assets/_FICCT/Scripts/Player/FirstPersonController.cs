@@ -15,7 +15,14 @@ namespace FICCT.Player
         [SerializeField] float gravity = -9.81f;
         [SerializeField] float mouseSensitivity = 2f;
         [SerializeField] float verticalLookClamp = 85f;
+        
+        //
+        [Header("Spawn forzado")]
+        [SerializeField] bool forceSpawnOnStart = true;
+        [SerializeField] Vector3 spawnPosition = new Vector3(-2f, 0.1f, 6.5f);
+        [SerializeField] float spawnYaw = 90f;
 
+        // Configuración de altura del jugador
         [Header("Agacharse")]
         [SerializeField] float standHeight = 1.8f;
         [SerializeField] float crouchHeight = 1.1f;
@@ -38,11 +45,19 @@ namespace FICCT.Player
             _cc = GetComponent<CharacterController>();
             if (cameraRoot == null && Camera.main != null) cameraRoot = Camera.main.transform;
         }
-
+        static readonly Vector3 SpawnPos = new Vector3(3f, 0.1f, 10f);   // dentro del edificio, en el corredor
+        const float SpawnYaw = 90f; 
+        
         void OnEnable()
         {
             LockCursor(true);
-            _yaw = transform.eulerAngles.y;
+            var cc = GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            transform.position = SpawnPos;
+            transform.rotation = Quaternion.Euler(0f, SpawnYaw, 0f);
+            _yaw = SpawnYaw;
+            if (cc != null) cc.enabled = true;
+            Debug.Log($"[Player] Spawn en {SpawnPos} yaw={SpawnYaw}");
         }
 
         void OnDisable() => LockCursor(false);

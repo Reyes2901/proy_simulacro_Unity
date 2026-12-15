@@ -72,4 +72,4 @@ Descomprimir `FICCT_Simulacro_Windows.zip` y ejecutar `FICCT_Simulacro.exe`.
 
 ## Video demostración
 
-[Enlace al video]
+https://drive.google.com/file/d/1jQ2uwZ8SHjO7AgwqiwbmnizcEdUaIiBA/view?usp=sharing

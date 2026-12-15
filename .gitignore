@@ -79,6 +79,7 @@ tmpinst-dir.stamp
 *.unitypackage
 *.unitypackage.meta
 *.app
+prompt.md
 
 # Crashlytics generated file
 crashlytics-build.properties

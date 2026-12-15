@@ -34,6 +34,7 @@ namespace FICCT.Core
 
         [Header("Opciones")]
         [Tooltip("Permite reiniciar con R en estado Ended. Desactivar cuando exista ResultsScreen (T6.3).")]
+        [SerializeField] bool skipBriefing = true;
         [SerializeField] bool allowRestartKey = true;
         [SerializeField] bool showDebugOverlay = true;
 
@@ -99,9 +100,16 @@ namespace FICCT.Core
 
         void Start()
         {
-            // Briefing: jugador congelado hasta presionar ENTER.
-            SetPlayerInput(false);
-            Debug.Log("[GameManager] Estado inicial: Briefing. Presiona ENTER para comenzar.");
+            if (skipBriefing)
+            {
+                StartSimulation();
+                Debug.Log("[GameManager] Briefing saltado — estado: Normal, input activo.");
+            }
+            else
+            {
+                SetPlayerInput(false);
+                Debug.Log("[GameManager] Briefing activo. Presiona ENTER.");
+            }
         }
 
         void Update()
